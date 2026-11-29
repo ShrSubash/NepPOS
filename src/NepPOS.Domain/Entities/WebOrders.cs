@@ -9,7 +9,10 @@ public enum WebOrderStatus
     /// <summary>Collected or sent for delivery, and rung up as a sale (<see cref="WebOrder.SaleId"/>).</summary>
     Completed = 4,
 
-    Cancelled = 5
+    Cancelled = 5,
+
+    /// <summary>A delivery that was sent out (<see cref="Completed"/>) and has reached the customer.</summary>
+    Delivered = 6
 }
 
 /// <summary>

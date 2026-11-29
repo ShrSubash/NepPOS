@@ -32,7 +32,12 @@ public static class WebOrderProjection
     {
         var order = db.WebOrders.Local.FirstOrDefault(o => o.OrderId == status.OrderId)
                     ?? await db.WebOrders.FirstOrDefaultAsync(o => o.OrderId == status.OrderId && o.TenantId == tenantId, ct);
-        if (order is null || order.TenantId != tenantId || IsFinished(order.Status) || order.Status == status.Status && status.Status != WebOrderStatuses.Ready)
+        if (order is null || order.TenantId != tenantId)
+            return false;
+        // Delivered only follows Completed (a delivery that was sent out); a finished order otherwise never changes.
+        var delivered = status.Status == WebOrderStatuses.Delivered;
+        if (delivered ? order.Status != WebOrderStatuses.Completed
+                      : IsFinished(order.Status) || order.Status == status.Status && status.Status != WebOrderStatuses.Ready)
             return false;
 
         order.Status = status.Status;
@@ -51,7 +56,7 @@ public static class WebOrderProjection
         return true;
     }
 
-    public static bool IsFinished(string status) => status is WebOrderStatuses.Completed or WebOrderStatuses.Cancelled;
+    public static bool IsFinished(string status) => status is WebOrderStatuses.Completed or WebOrderStatuses.Cancelled or WebOrderStatuses.Delivered;
 
     public static WebOrderView View(WebOrderRow o, long changeNumber) => new(
         o.OrderId, o.StoreId, o.Reference, o.Status, o.Total, o.FinalTotal, o.RefundDue, o.InvoiceNumber, o.Note,

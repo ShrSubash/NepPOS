@@ -51,4 +51,7 @@ public interface IWebOrderService
 
     /// <summary>Cancels an order that isn't completed. Prepaid money is for the website to refund.</summary>
     Task CancelAsync(Guid id, string reason, string? employeeName, CancellationToken cancellationToken = default);
+
+    /// <summary>A delivery order that was sent out has reached the customer: the website shows it as delivered.</summary>
+    Task MarkDeliveredAsync(Guid id, string? employeeName, CancellationToken cancellationToken = default);
 }

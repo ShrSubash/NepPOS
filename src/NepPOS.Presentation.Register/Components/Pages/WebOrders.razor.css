@@ -226,7 +226,9 @@
 .wo-item.st-placed { border-left-color: #f59e0b; }
 .wo-item.st-picking { border-left-color: #2563eb; }
 .wo-item.st-ready { border-left-color: #16a34a; }
-.wo-item.st-completed, .wo-item.st-cancelled { opacity: .65; }
+.wo-item.st-completed, .wo-item.st-delivered, .wo-item.st-cancelled { opacity: .65; }
+/* Cards keep their full height and the list scrolls (they were squeezed and the last line spilled out). */
+.wo-list > * { flex-shrink: 0; }
 .wo-top { display: flex; justify-content: space-between; gap: .5rem; }
 .wo-status { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #475569; }
 .wo-facts { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin: .2rem 0 .6rem; color: #334155; }

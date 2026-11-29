@@ -159,6 +159,43 @@ public class OrdersAndTransfersTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sent_out_delivery_can_be_marked_delivered_and_a_pickup_cannot()
+    {
+        var delivery = Guid.NewGuid();
+        var pickup = Guid.NewGuid();
+        await ReceiveAsync(_optionsA, StoreA,
+            Shared(SyncEventTypes.OrderPlaced, Order(delivery, product: _riceSyncId) with { Fulfilment = Fulfilment.Delivery, Address = "1 Example St, Minto NSW 2566" }, fromWebsite: true),
+            Shared(SyncEventTypes.OrderPlaced, Order(pickup, product: _riceSyncId) with { Reference = "ORD-1002" }, fromWebsite: true));
+
+        await using (var db = new NepPosDbContext(_optionsA))
+        {
+            var service = new WebOrderService(db, StoreA);
+            // Not sent out yet: refused.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.MarkDeliveredAsync(delivery, "Sam"));
+
+            foreach (var id in new[] { delivery, pickup })
+            {
+                await service.StartPickingAsync(id, "Sam");
+                await service.MarkReadyAsync(id, "Sam");
+                var prepared = await service.PrepareSaleAsync(id, 1, "Sam");
+                var tender = new TenderSession(prepared.Sale.Id, prepared.Sale.GrandTotal);
+                prepared.Prepay(tender, "ORD");
+                await service.CompleteAsync(id, prepared, tender);
+            }
+
+            await service.MarkDeliveredAsync(delivery, "Sam");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.MarkDeliveredAsync(delivery, "Sam"));  // already
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.MarkDeliveredAsync(pickup, "Sam"));    // pickup
+        }
+
+        await using var check = new NepPosDbContext(_optionsA);
+        Assert.Equal(WebOrderStatus.Delivered, (await check.WebOrders.SingleAsync(o => o.Id == delivery)).Status);
+        Assert.Equal(WebOrderStatus.Completed, (await check.WebOrders.SingleAsync(o => o.Id == pickup)).Status);
+        var last = (await check.OutboxMessages.Where(o => o.Type == SyncEventTypes.OrderStatus).OrderBy(o => o.Id).ToListAsync()).Last();
+        Assert.Equal(WebOrderStatuses.Delivered, JsonSerializer.Deserialize<WebOrderStatusV1>(last.Payload, SyncJson.Options)!.Status);
+    }
+
+    [Fact]
     public async Task Pay_at_the_store_part_is_left_for_the_cashier_and_account_part_goes_on_the_account()
     {
         Customer customer;

@@ -43,7 +43,7 @@ public sealed class WebOrderService : IWebOrderService
         var list = open.OrderBy(o => o.WantedUtc ?? o.PlacedUtc).ToList();
         if (includeClosed)
             list.AddRange((await _db.WebOrders.AsNoTracking().Include(o => o.Lines)
-                    .Where(o => o.Status == WebOrderStatus.Completed || o.Status == WebOrderStatus.Cancelled)
+                    .Where(o => o.Status == WebOrderStatus.Completed || o.Status == WebOrderStatus.Delivered || o.Status == WebOrderStatus.Cancelled)
                     .ToListAsync(cancellationToken))
                 .OrderByDescending(o => o.UpdatedUtc)
                 .Take(50));
@@ -189,6 +189,26 @@ public sealed class WebOrderService : IWebOrderService
             await _journal.WriteAsync(JournalEventType.WebOrderCancelled,
                 $"Website order {order.Reference} ({order.CustomerName}) cancelled by {employeeName ?? "unknown"}: {order.CancelReason}",
                 amount: order.Total, cancellationToken: cancellationToken);
+    }
+
+    public async Task MarkDeliveredAsync(Guid id, string? employeeName, CancellationToken cancellationToken = default)
+    {
+        var order = await _db.WebOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == id, cancellationToken)
+            ?? throw new InvalidOperationException("That order no longer exists.");
+        if (!string.Equals(order.Fulfilment, Fulfilment.Delivery, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Only delivery orders are marked delivered.");
+        if (order.Status != WebOrderStatus.Completed)
+            throw new InvalidOperationException(order.Status == WebOrderStatus.Delivered
+                ? $"Order {order.Reference} is already delivered."
+                : "Send it out first (Sent out — complete), then mark it delivered.");
+
+        order.Status = WebOrderStatus.Delivered;
+        await SaveAsync(order, new WebOrderStatusV1(order.Id, WebOrderStatuses.Delivered, DateTime.UtcNow, By: employeeName), cancellationToken);
+
+        if (_journal is not null)
+            await _journal.WriteAsync(JournalEventType.WebOrderCompleted,
+                $"Website order {order.Reference} ({order.CustomerName}) delivered" + (employeeName is null ? "" : $", marked by {employeeName}"),
+                saleId: order.SaleId, cancellationToken: cancellationToken);
     }
 
     private async Task<WebOrder> OpenAsync(Guid id, CancellationToken cancellationToken)
