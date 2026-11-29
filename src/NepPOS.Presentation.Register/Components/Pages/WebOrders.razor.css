@@ -247,3 +247,5 @@
     .wo-body { grid-template-columns: 1fr; }
     .wo-list { max-height: none; }
 }
+
+.wo-label-row { align-items: center; gap: .75rem; margin: .4rem 0 .8rem; }

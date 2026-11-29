@@ -59,6 +59,24 @@ public sealed class LocalHardwareService : ILocalHardwareService
         }, cancellationToken);
     }
 
+    public async Task<HardwareResult> PrintLabelsAsync(IReadOnlyList<AddressLabel> labels, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        if (labels.Count == 0)
+            return HardwareResult.Failed("Nothing to print.");
+
+        var label = _settings.Load().LabelPrinter;
+        if (string.IsNullOrWhiteSpace(label.PrinterName))
+            return HardwareResult.Failed("No label printer is set up (Manage → Receipt & Printer → Label printer).");
+
+        return await RunAsync("print labels", label.PrinterName, () =>
+        {
+            RawPrinterQueue.ThrowIfNotReady(label.PrinterName, "Labels not printed");
+            var file = WindowsLabelPrinter.Print(label.PrinterName, label.Size, labels);
+            return file is null ? null : $"Saved to {file}";
+        }, cancellationToken);
+    }
+
     private async Task<HardwareResult> RunAsync(string action, string printerName, Func<string?> work, CancellationToken cancellationToken)
     {
         await PrinterLock.WaitAsync(cancellationToken);
