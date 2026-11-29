@@ -57,6 +57,37 @@
         })();
     </script>
 
+    <script>
+        // Barcode scanner: a USB scanner "types" the code and presses Enter. When no box has the cursor, the
+        // keys are collected here and the code goes to the sell screen (it attaches itself while it's open).
+        // A gap of more than a second between keys starts again, so stray key presses don't build up.
+        window.nepposScanner = (function () {
+            let target = null, buffer = "", last = 0;
+            addEventListener("keydown", e => {
+                if (!target || e.ctrlKey || e.altKey || e.metaKey) return;
+                const el = e.target;
+                if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+                const now = Date.now();
+                if (now - last > 1000) buffer = "";
+                last = now;
+                if (e.key === "Enter") {
+                    if (buffer.length > 0) {
+                        e.preventDefault();
+                        const code = buffer;
+                        buffer = "";
+                        target.invokeMethodAsync("OnScanned", code);
+                    }
+                } else if (e.key.length === 1) {
+                    buffer += e.key;
+                }
+            });
+            return {
+                attach: ref => { target = ref; buffer = ""; },
+                detach: ref => { if (target === ref) target = null; }
+            };
+        })();
+    </script>
+
     <script src="_framework/blazor.webview.js" autostart="false"></script>
 
 </body>

@@ -82,6 +82,39 @@ public sealed class ProductManagementService : IProductManagementService
         await _dbContext.SaveChangesAsync();
     }
 
+    public async Task<int> DeactivateManyAsync(IReadOnlyCollection<int> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var products = await _dbContext.Products.Where(p => ids.Contains(p.Id) && p.IsActive).ToListAsync();
+        foreach (var product in products)
+        {
+            product.IsActive = false;
+            if (product.SyncId == Guid.Empty)
+                product.SyncId = Guid.NewGuid();
+            await AddChangedEventAsync(product);
+        }
+        await _dbContext.SaveChangesAsync();
+        return products.Count;
+    }
+
+    public async Task<int> SetCategoryAsync(IReadOnlyCollection<int> ids, string category)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var name = (category ?? "").Trim();
+        if (name.Length is 0 or > 100)
+            throw new InvalidOperationException("Give the department a name (up to 100 letters).");
+        var products = await _dbContext.Products.Where(p => ids.Contains(p.Id) && p.Category != name).ToListAsync();
+        foreach (var product in products)
+        {
+            product.Category = name;
+            if (product.SyncId == Guid.Empty)
+                product.SyncId = Guid.NewGuid();
+            await AddChangedEventAsync(product);
+        }
+        await _dbContext.SaveChangesAsync();
+        return products.Count;
+    }
+
     public async Task<(int Deleted, int Kept)> DeleteUnusedAsync(IReadOnlyCollection<int> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);

@@ -48,45 +48,81 @@ else
         }
 
         <div class="plu-filter">
-            <label><input type="checkbox" checked="@ShowInactive" @onchange="e => ShowInactive = e.Value is true" />
-                Show deactivated (@Products.Count(p => !p.IsActive))</label>
-            @if (CanDeactivate && Products.Any(p => !p.IsActive))
-            {
-                if (ConfirmDelete)
+            <input class="plu-search" type="search" placeholder="Search name, PLU or barcode" @bind="Search" @bind:event="oninput" @bind:after="ResetPaging" />
+            <select class="plu-dept" @bind="Department" @bind:after="ResetPaging">
+                <option value="">All departments (@Departments.Count)</option>
+                @foreach (var d in Departments)
                 {
-                    <span class="plu-warn">Delete the deactivated products that were never sold or stocked? Ones with history are kept.</span>
-                    <button class="danger" @onclick="DeleteUnusedAsync">Yes, delete</button>
-                    <button @onclick="() => ConfirmDelete = false">Cancel</button>
+                    <option value="@d.Name">@d.Name (@d.Count)</option>
+                }
+            </select>
+            <label><input type="checkbox" checked="@ShowInactive" @onchange="e => { ShowInactive = e.Value is true; ResetPaging(); }" />
+                Show deactivated (@Products.Count(p => !p.IsActive))</label>
+            <span class="plu-count">@Filtered.Count @(Filtered.Count == 1 ? "product" : "products")</span>
+        </div>
+
+        @if (CanDeactivate && Selected.Count > 0)
+        {
+            <div class="plu-bulk">
+                <strong>@Selected.Count selected</strong>
+                @if (BulkConfirm == "delete")
+                {
+                    <span class="plu-warn">Delete these? Ones never sold or stocked are deleted; ones with history are kept, deactivated (needed for reports and GST).</span>
+                    <button class="danger" @onclick="DeleteSelectedAsync">Yes, delete</button>
+                    <button @onclick='() => BulkConfirm = null'>Cancel</button>
+                }
+                else if (BulkConfirm == "move")
+                {
+                    <input class="plu-move" list="plu-dept-names" placeholder="New department name" @bind="MoveTo" @bind:event="oninput" />
+                    <datalist id="plu-dept-names">
+                        @foreach (var d in Departments)
+                        {
+                            <option value="@d.Name"></option>
+                        }
+                    </datalist>
+                    <button class="primary" disabled="@string.IsNullOrWhiteSpace(MoveTo)" @onclick="MoveSelectedAsync">Move</button>
+                    <button @onclick='() => BulkConfirm = null'>Cancel</button>
                 }
                 else
                 {
-                    <button @onclick="() => ConfirmDelete = true">Delete unused deactivated products</button>
+                    <button @onclick='() => BulkConfirm = "move"'>Change department…</button>
+                    <button @onclick="DeactivateSelectedAsync">Deactivate</button>
+                    <button class="danger-outline" @onclick='() => BulkConfirm = "delete"'>Delete…</button>
+                    <button @onclick="() => Selected.Clear()">Clear selection</button>
                 }
-            }
-        </div>
+            </div>
+        }
 
         <div class="plu-table-wrap">
             <table class="plu-table">
                 <thead>
                     <tr>
-                        <th>PLU</th>
-                        <th>Name</th>
-                        <th>Category</th>
-                        <th>Price</th>
-                        <th>Stock</th>
+                        @if (CanDeactivate)
+                        {
+                            <th class="plu-pick"><input type="checkbox" title="Select all shown" checked="@AllShownSelected" @onchange="ToggleAllShown" /></th>
+                        }
+                        <th><button class="sort" @onclick='() => SortBy("plu")'>PLU @Arrow("plu")</button></th>
+                        <th><button class="sort" @onclick='() => SortBy("name")'>Name @Arrow("name")</button></th>
+                        <th><button class="sort" @onclick='() => SortBy("dept")'>Department @Arrow("dept")</button></th>
+                        <th><button class="sort" @onclick='() => SortBy("price")'>Price @Arrow("price")</button></th>
+                        <th><button class="sort" @onclick='() => SortBy("stock")'>Stock @Arrow("stock")</button></th>
                         <th>Active</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var p in Products.Where(p => ShowInactive || p.IsActive))
+                    @foreach (var p in Filtered.Take(Showing))
                     {
-                        <tr>
+                        <tr class="@(p.IsActive ? "" : "inactive") @(Selected.Contains(p.Id) ? "picked" : "")">
+                            @if (CanDeactivate)
+                            {
+                                <td class="plu-pick"><input type="checkbox" checked="@Selected.Contains(p.Id)" @onchange="() => Toggle(p.Id)" /></td>
+                            }
                             <td>@p.Plu</td>
                             <td>@p.Name</td>
                             <td>@p.Category</td>
                             <td>@p.Price.ToString("C")</td>
-                            <td>@p.StockOnHand</td>
+                            <td>@p.StockOnHand.ToString("0.##")</td>
                             <td>@(p.IsActive ? "Yes" : "No")</td>
                             <td>
                                 <button @onclick="() => Edit(p)">Edit</button>
@@ -96,6 +132,14 @@ else
                                 }
                             </td>
                         </tr>
+                    }
+                    @if (Filtered.Count > Showing)
+                    {
+                        <tr><td colspan="8" class="plu-more"><button @onclick="() => Showing += PageSize">Show @Math.Min(PageSize, Filtered.Count - Showing) more of @(Filtered.Count - Showing)</button></td></tr>
+                    }
+                    @if (Filtered.Count == 0)
+                    {
+                        <tr><td colspan="8" class="plu-more">No products match.</td></tr>
                     }
                 </tbody>
             </table>
@@ -282,8 +326,20 @@ else
                     {
                         <div class="tab-panel">
                             <label>Name <input @bind="Editing.Name" disabled="@(!CanEditFullDetails)" /></label>
-                            <label>PLU <input @bind="Editing.Plu" disabled="@(!CanEditFullDetails)" /></label>
-                            <label>Barcode <input @bind="Editing.Barcode" disabled="@(!CanEditFullDetails)" /></label>
+                            <label>PLU <input @bind="Editing.Plu" @bind:event="oninput" disabled="@(!CanEditFullDetails)" /></label>
+                            @if (PluRules.PluTakenBy(Editing.Plu, Editing.Id, Products) is { } pluOwner)
+                            {
+                                <span class="field-warn">Already used by @pluOwner.Name. Next free: <button class="link" @onclick="UseNextPlu">@PluRules.NextFree(Products.Select(p => p.Plu))</button></span>
+                            }
+                            else
+                            {
+                                <span class="field-hint">Next free PLU: @PluRules.NextFree(Products.Select(p => p.Plu))</span>
+                            }
+                            <label>Barcode <input @bind="Editing.Barcode" @bind:event="oninput" disabled="@(!CanEditFullDetails)" /></label>
+                            @if (PluRules.BarcodeTakenBy(Editing.Barcode, Editing.Id, Products) is { } barcodeOwner)
+                            {
+                                <span class="field-warn">Already on @barcodeOwner.Name.</span>
+                            }
                             <label>Category <input @bind="Editing.Category" disabled="@(!CanEditFullDetails)" /></label>
 
                             <label>
@@ -342,6 +398,10 @@ else
                     }
 
                     <div class="editor-actions">
+                        @if (EditError is not null)
+                        {
+                            <span class="field-warn">@EditError</span>
+                        }
                         <button @onclick="Cancel">Cancel</button>
                         <button @onclick="Save">Save</button>
                     </div>
@@ -356,7 +416,129 @@ else
 
     /// <summary>Deactivated products are hidden unless asked for, so the list shows what's on sale.</summary>
     private bool ShowInactive;
-    private bool ConfirmDelete;
+
+    // ---- the list: search, department, sort, select ----
+
+    private const int PageSize = 200;
+    private string Search = "";
+    private string Department = "";
+    private string Sort = "name";
+    private bool Descending;
+    private int Showing = PageSize;
+    private readonly HashSet<int> Selected = new();
+    private string? BulkConfirm;
+    private string MoveTo = "";
+
+    private sealed record DepartmentCount(string Name, int Count);
+
+    private List<DepartmentCount> Departments => Products
+        .Where(p => ShowInactive || p.IsActive)
+        .GroupBy(p => string.IsNullOrWhiteSpace(p.Category) ? "(none)" : p.Category.Trim())
+        .Select(g => new DepartmentCount(g.Key, g.Count()))
+        .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private List<Product> Filtered
+    {
+        get
+        {
+            var term = Search.Trim();
+            var query = Products.Where(p => ShowInactive || p.IsActive);
+            if (Department.Length > 0)
+                query = query.Where(p => (string.IsNullOrWhiteSpace(p.Category) ? "(none)" : p.Category.Trim()) == Department);
+            if (term.Length > 0)
+                query = query.Where(p => p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                                         || (p.Plu ?? "").Equals(term, StringComparison.OrdinalIgnoreCase)
+                                         || (p.Plu ?? "").StartsWith(term, StringComparison.OrdinalIgnoreCase)
+                                         || (p.Barcode ?? "").Contains(term, StringComparison.Ordinal));
+            query = Sort switch
+            {
+                // Number PLUs in number order (2 before 10), then any with letters.
+                "plu" => query.OrderBy(p => long.TryParse(p.Plu, out var n) ? n : long.MaxValue).ThenBy(p => p.Plu),
+                "dept" => query.OrderBy(p => p.Category, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
+                "price" => query.OrderBy(p => p.Price),
+                "stock" => query.OrderBy(p => p.StockOnHand),
+                _ => query.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            };
+            var list = query.ToList();
+            if (Descending)
+                list.Reverse();
+            return list;
+        }
+    }
+
+    private void ResetPaging() => Showing = PageSize;
+
+    private void SortBy(string column)
+    {
+        Descending = Sort == column && !Descending;
+        Sort = column;
+    }
+
+    private string Arrow(string column) => Sort != column ? "" : Descending ? "▼" : "▲";
+
+    private void Toggle(int id)
+    {
+        if (!Selected.Remove(id))
+            Selected.Add(id);
+        BulkConfirm = null;
+    }
+
+    private bool AllShownSelected
+    {
+        get
+        {
+            var shown = Filtered.Take(Showing).ToList();
+            return shown.Count > 0 && shown.All(p => Selected.Contains(p.Id));
+        }
+    }
+
+    /// <summary>Selects (or clears) every product that matches the search and department, not just the ones on screen.</summary>
+    private void ToggleAllShown()
+    {
+        var matching = Filtered.Select(p => p.Id).ToList();
+        if (matching.All(Selected.Contains))
+            Selected.ExceptWith(matching);
+        else
+            Selected.UnionWith(matching);
+        BulkConfirm = null;
+    }
+
+    private async Task DeactivateSelectedAsync()
+    {
+        var count = await ProductService.DeactivateManyAsync(Selected.ToList());
+        ShowCsv($"Deactivated {count} product{(count == 1 ? "" : "s")}.", error: false);
+        Selected.Clear();
+        await LoadAsync();
+    }
+
+    private async Task MoveSelectedAsync()
+    {
+        try
+        {
+            var count = await ProductService.SetCategoryAsync(Selected.ToList(), MoveTo);
+            ShowCsv($"Moved {count} product{(count == 1 ? "" : "s")} to {MoveTo.Trim()}.", error: false);
+            (BulkConfirm, MoveTo) = (null, "");
+            Selected.Clear();
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            ShowCsv(ex.Message, error: true);
+        }
+    }
+
+    private async Task DeleteSelectedAsync()
+    {
+        var ids = Selected.ToList();
+        await ProductService.DeactivateManyAsync(ids);
+        var (deleted, kept) = await ProductService.DeleteUnusedAsync(ids);
+        BulkConfirm = null;
+        Selected.Clear();
+        ShowCsv(kept == 0
+            ? $"Deleted {deleted} product{(deleted == 1 ? "" : "s")}."
+            : $"Deleted {deleted}. Kept {kept} deactivated because they have sales or stock history (needed for reports and GST).", error: false);
+        await LoadAsync();
+    }
     private Product? Editing;
     private string ActiveTab = "details";
     private IReadOnlyList<ProductVariant> EditingPacks = Array.Empty<ProductVariant>();
@@ -380,15 +562,20 @@ else
     private async Task LoadAsync() => Products = (await ProductService.GetAllAsync()).ToList();
 
 
+    private string? EditError;
+
     private void StartNew()
     {
-        Editing = new Product { IsActive = true };
+        EditError = null;
+        // The next free PLU, so numbers are never repeated by guesswork.
+        Editing = new Product { IsActive = true, Plu = PluRules.NextFree(Products.Select(p => p.Plu)) };
         EditingPacks = Array.Empty<ProductVariant>();
         ActiveTab = "details";
     }
 
     private async Task Edit(Product p)
     {
+        EditError = null;
         EditingPacks = CanSeeCostPrice ? await Receiving.GetPacksAsync(p.Id) : Array.Empty<ProductVariant>();
         Editing = new Product
         {
@@ -415,9 +602,18 @@ else
 
     private void Cancel() => Editing = null;
 
+    private void UseNextPlu()
+    {
+        if (Editing is not null)
+            Editing.Plu = PluRules.NextFree(Products.Select(p => p.Plu));
+    }
+
     private async Task Save()
     {
         if (Editing is null) return;
+
+        EditError = PluRules.Problem(Editing, Products);
+        if (EditError is not null) return;
 
         if (Editing.Id == 0)
             await ProductService.CreateAsync(Editing);
@@ -600,14 +796,4 @@ else
         await LoadAsync();
     }
 
-    private async Task DeleteUnusedAsync()
-    {
-        ConfirmDelete = false;
-        var (deleted, kept) = await ProductService.DeleteUnusedAsync(Products.Where(p => !p.IsActive).Select(p => p.Id).ToList());
-        CsvMessageIsError = false;
-        CsvMessage = kept == 0
-            ? $"Deleted {deleted} unused product{(deleted == 1 ? "" : "s")}."
-            : $"Deleted {deleted}. Kept {kept} deactivated because they have sales or stock history (needed for reports and GST).";
-        await LoadAsync();
-    }
 }

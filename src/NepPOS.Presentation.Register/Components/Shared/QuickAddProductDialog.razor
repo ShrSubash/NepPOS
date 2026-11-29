@@ -1,0 +1,126 @@
+@using NepPOS.Application.Catalog
+@using NepPOS.Domain.Entities
+@inject IProductManagementService Products
+@inject IProductCatalogService Catalog
+
+@*
+    A barcode that isn't on the system: the owner adds the product here (name, price, department) and it goes
+    straight on the sale, with the next free PLU. Others are told to ask the owner (as in PLU management). Everything else (cost, supplier, website) is
+    filled in later in Manage → PLU management.
+*@
+<div class="rd-overlay">
+    <div class="rd-shell qa-shell">
+        <div class="rd-head">
+            <h2>Not found: @Barcode</h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+        </div>
+
+        @if (!CanAdd)
+        {
+            <div class="rd-msg error">This barcode isn't on the system. Ask the owner to add the product.</div>
+        }
+        else
+        {
+            <p class="rd-muted">Add it now and it goes on this sale. Cost, supplier and the website can be set later in PLU management.</p>
+
+            @if (_error is not null)
+            {
+                <div class="rd-msg error">@_error</div>
+            }
+
+            <form class="qa-form" @onsubmit="AddAsync">
+                <label>Name
+                    <input @ref="_nameInput" @bind="_name" @bind:event="oninput" maxlength="100" placeholder="e.g. Wai Wai Noodles 5 Pack" autocomplete="off" />
+                </label>
+                <div class="qa-row">
+                    <label>Price
+                        <input type="number" inputmode="decimal" min="0" step="0.01" @bind="_price" @bind:event="oninput" />
+                    </label>
+                    <label>Department
+                        <input list="qa-departments" @bind="_department" @bind:event="oninput" maxlength="60" placeholder="e.g. Noodles" autocomplete="off" />
+                        <datalist id="qa-departments">
+                            @foreach (var d in _departments)
+                            {
+                                <option value="@d"></option>
+                            }
+                        </datalist>
+                    </label>
+                </div>
+                <label class="qa-check"><input type="checkbox" @bind="_gstFree" /> GST-free (basic food)</label>
+
+                <div class="rd-foot">
+                    <span class="rd-muted">Barcode @Barcode</span>
+                    <button type="submit" class="rd-btn primary" disabled="@(!Ready || _busy)">Add and sell</button>
+                </div>
+            </form>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Barcode { get; set; } = "";
+    [Parameter] public bool CanAdd { get; set; }
+    [Parameter] public EventCallback<Product> OnAdded { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _nameInput;
+    private IReadOnlyList<string> _departments = Array.Empty<string>();
+    private string _name = "";
+    private decimal _price;
+    private string _department = "";
+    private bool _gstFree = true;   // most groceries are
+    private bool _busy;
+    private string? _error;
+
+    private bool Ready => _name.Trim().Length > 0 && _price > 0 && _department.Trim().Length > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (CanAdd)
+            _departments = await Catalog.GetCategoriesAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && CanAdd)
+        {
+            try { await _nameInput.FocusAsync(); } catch (InvalidOperationException) { }
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        if (!Ready || _busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var all = await Products.GetAllAsync();
+            var product = new Product
+            {
+                Name = _name.Trim(),
+                Price = Math.Round(_price, 2),
+                Category = _department.Trim(),
+                Barcode = Barcode,
+                IsGstFree = _gstFree,
+                IsActive = true,
+                EnableOnWebsite = true,
+                Plu = PluRules.NextFree(all.Select(p => p.Plu))
+            };
+            if (PluRules.Problem(product, all) is { } problem)
+            {
+                _error = problem;
+                return;
+            }
+            await OnAdded.InvokeAsync(await Products.CreateAsync(product));
+        }
+        catch (Exception ex)
+        {
+            _error = "Couldn't add it: " + (ex.InnerException?.Message ?? ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

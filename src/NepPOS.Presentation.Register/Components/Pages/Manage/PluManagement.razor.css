@@ -481,3 +481,25 @@
     color: #8a1c1c;
     font-weight: 600;
 }
+
+.plu-search { flex: 1 1 260px; min-height: 44px; padding: 0 14px; border: 1px solid #c9ccd8; border-radius: 10px; font-size: 1rem; }
+.plu-dept, .plu-move { min-height: 44px; padding: 0 10px; border: 1px solid #c9ccd8; border-radius: 10px; font-size: .95rem; background: #fff; }
+.plu-count { margin-left: auto; color: #6b6f86; }
+
+.plu-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 0 1.5rem .6rem; padding: .6rem 1rem; border-radius: 12px; background: #eef0ff; }
+.plu-bulk button { padding: .45rem .9rem; border-radius: 8px; border: 1px solid #c9ccd8; background: #fff; cursor: pointer; font-weight: 600; }
+.plu-bulk button.primary { background: #5b4dff; border-color: #5b4dff; color: #fff; }
+.plu-bulk button.danger { background: #c62828; border-color: #c62828; color: #fff; }
+.plu-bulk button.danger-outline { color: #c62828; border-color: #e3a3a3; }
+
+.plu-table .plu-pick { width: 44px; text-align: center; }
+.plu-table .plu-pick input { width: 20px; height: 20px; }
+.plu-table th button.sort { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.plu-table tr.inactive td { color: #9a9db0; }
+.plu-table tr.picked td { background: #f3f2ff; }
+.plu-more { text-align: center; padding: 14px; color: #6b6f86; }
+.plu-more button { padding: .5rem 1.2rem; border-radius: 10px; border: 1px solid #c9ccd8; background: #fff; cursor: pointer; font-weight: 600; }
+
+.field-hint { display: block; margin: -6px 0 6px; color: #6b6f86; font-size: .85rem; }
+.field-warn { display: block; margin: -6px 0 6px; color: #b42323; font-size: .85rem; font-weight: 600; }
+.field-warn button.link { border: 0; background: none; padding: 0; color: #5b4dff; text-decoration: underline; font-weight: 700; cursor: pointer; }

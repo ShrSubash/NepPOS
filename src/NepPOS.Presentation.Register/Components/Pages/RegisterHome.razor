@@ -324,6 +324,14 @@
                         OnApply="ApplyDiscountAsync" OnClose="() => DiscountFor = null" />
     }
 
+    @if (UnknownBarcode is { } unknown)
+    {
+        <QuickAddProductDialog Barcode="@unknown"
+                               CanAdd="@(Session.Employee?.Role == EmployeeRole.Owner)"
+                               OnAdded="QuickAddedAsync"
+                               OnClose="() => UnknownBarcode = null" />
+    }
+
     @if (ShowRecall)
     {
         <HeldSalesDialog Held="Held" OnRecall="RecallAsync" OnClose="() => ShowRecall = false" />
@@ -633,6 +641,7 @@
 
     [Inject] private ScanResolutionService ScanResolver { get; set; } = default!;
     [Inject] private OnScreenKeyboardService Keyboard { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private ICheckoutService Checkout { get; set; } = default!;
     [Inject] private RegisterTerminal Terminal { get; set; } = default!;
     [Inject] private IJournal Journal { get; set; } = default!;
@@ -761,6 +770,26 @@
     {
         _stop.Cancel();
         _stop.Dispose();
+        if (_scannerRef is not null)
+        {
+            _ = DetachScannerAsync(_scannerRef);
+        }
+    }
+
+    private async Task DetachScannerAsync(DotNetObjectReference<RegisterHome> reference)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("nepposScanner.detach", reference);
+        }
+        catch (Exception)
+        {
+            // The page is closing; nothing to do.
+        }
+        finally
+        {
+            reference.Dispose();
+        }
     }
 
     private async Task ClearSearchAsync()
@@ -1150,6 +1179,11 @@
                     ? $"{result.Payload} isn't known here. If it was sold at another store, check Head Office is connected."
                     : $"{card.KindName} {card.Code}: {card.Balance:C} left{(card.IsActive ? "" : " (cancelled)")}. Use it on the payment screen.";
             }
+            else if (result.Type == ScanResultType.NotFound && LooksLikeBarcode(input))
+            {
+                // A barcode that isn't on the system: offer to add it (managers) rather than a name search.
+                UnknownBarcode = input;
+            }
             else if (result.Type == ScanResultType.NotFound)
             {
                 // 2. Not an exact code: search by name / partial code
@@ -1164,6 +1198,55 @@
 
         ScanInput = string.Empty;
         StateHasChanged();
+    }
+
+    // ---- the barcode scanner ----
+
+    /// <summary>A barcode that isn't on the system, waiting for a manager to add it (or Close).</summary>
+    private string? UnknownBarcode;
+
+    private DotNetObjectReference<RegisterHome>? _scannerRef;
+
+    /// <summary>8 to 14 digits (EAN-8, UPC, EAN-13, ITF-14): a barcode, not a PLU or a name.</summary>
+    private static bool LooksLikeBarcode(string input) =>
+        input.Length is >= 8 and <= 14 && input.All(char.IsAsciiDigit);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            // A USB scanner types the code and Enter; wwwroot/index.html sends it here when no box has the cursor.
+            _scannerRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("nepposScanner.attach", _scannerRef);
+        }
+        catch (Exception)
+        {
+            // Scanning still works by tapping the scan bar.
+        }
+    }
+
+    /// <summary>A code from the barcode scanner. Ignored while paying or while a window is open.</summary>
+    [JSInvokable]
+    public async Task OnScanned(string code)
+    {
+        if (string.IsNullOrWhiteSpace(code) || Paying || ShowReturn || ShowGiftCard || ShowRecall || ShowCustomer
+            || DiscountFor is not null || UnknownBarcode is not null || Keyboard.IsVisible)
+            return;
+        await InvokeAsync(async () =>
+        {
+            ScanInput = code.Trim();
+            ScanNote = null;
+            await ProcessScanAsync();
+        });
+    }
+
+    private async Task QuickAddedAsync(Product product)
+    {
+        UnknownBarcode = null;
+        AddToCart(product);
+        ScanNote = $"Added {product.Name} to the system.";
+        await LoadHomeAsync();
     }
 
     private async Task SearchByNameAsync(string term)
