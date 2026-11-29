@@ -318,8 +318,6 @@ else
                     <div class="editor-tabs">
                         <button class="editor-tab @(ActiveTab == "details" ? "active" : "")" @onclick='() => ActiveTab = "details"'>Details</button>
                         <button class="editor-tab @(ActiveTab == "more" ? "active" : "")" @onclick='() => ActiveTab = "more"'>More Details</button>
-                        <button class="editor-tab" disabled title="Requires sale history — coming soon">Figures</button>
-                        <button class="editor-tab" disabled title="Requires sale history — coming soon">History</button>
                     </div>
 
                     @if (ActiveTab == "details")
