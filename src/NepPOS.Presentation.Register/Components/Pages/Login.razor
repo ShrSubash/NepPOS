@@ -22,12 +22,6 @@
                     @onclick="() => SelectedMethod = AuthenticationMethod.Pin">
                 PIN
             </button>
-            <button class="method-tab" disabled title="Coming soon">
-                Fingerprint
-            </button>
-            <button class="method-tab" disabled title="Coming soon">
-                RFID
-            </button>
         </div>
 
         @if (SelectedMethod == AuthenticationMethod.Pin)
