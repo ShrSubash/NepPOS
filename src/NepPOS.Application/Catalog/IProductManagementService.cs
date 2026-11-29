@@ -16,6 +16,12 @@ public interface IProductManagementService
     Task UpdateAsync(Product product);
     Task DeactivateAsync(int id);
 
+    /// <summary>Deactivates several products at once (each sends its change to Head Office). Returns how many changed.</summary>
+    Task<int> DeactivateManyAsync(IReadOnlyCollection<int> ids);
+
+    /// <summary>Moves several products to another department (e.g. "Department 100" → "Noodles"). Returns how many changed.</summary>
+    Task<int> SetCategoryAsync(IReadOnlyCollection<int> ids, string category);
+
     /// <summary>
     /// Deletes deactivated products that were never used: never sold, no stock changes but their opening stock, never on a delivery,
     /// order, count, transfer or web order. Anything with history is kept (deactivated) so reports and GST
