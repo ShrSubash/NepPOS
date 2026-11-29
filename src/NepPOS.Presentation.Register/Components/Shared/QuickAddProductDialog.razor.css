@@ -1,0 +1,18 @@
+.rd-overlay { position: fixed; inset: 0; z-index: 880; background: rgba(13, 15, 34, 0.55); display: flex; align-items: center; justify-content: center; font-family: "Segoe UI", sans-serif; }
+.rd-shell { width: min(640px, calc(96vw / var(--z))); max-height: calc(92vh / var(--z)); overflow: auto; background: #f4f5f9; border-radius: 18px; padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }
+.rd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rd-head h2 { margin: 0; font-size: 1.3rem; color: #14162b; word-break: break-all; }
+.rd-close { min-height: 48px; padding: 0 1.2rem; border: 0; border-radius: 12px; background: #fff; font-weight: 600; cursor: pointer; }
+.rd-msg { padding: 10px 14px; border-radius: 10px; background: #e8f6ef; color: #17734a; }
+.rd-msg.error { background: #fdecec; color: #b42323; }
+.rd-btn { min-height: 56px; padding: 0 1.4rem; border: 1px solid #d5d8e5; border-radius: 12px; background: #fff; font-weight: 700; font-size: 1rem; cursor: pointer; }
+.rd-btn.primary { border: 0; color: #0d0f22; background: linear-gradient(135deg, #6a5cff, #3ee0d8); }
+.rd-btn:disabled { opacity: .45; cursor: default; }
+.rd-muted { color: #7a7e98; font-size: .9rem; margin: 0; }
+.rd-foot { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-top: 6px; }
+.qa-form { display: flex; flex-direction: column; gap: 12px; }
+.qa-form label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; color: #3b3f5c; flex: 1; }
+.qa-form input:not([type=checkbox]) { min-height: 52px; padding: 0 14px; border: 1px solid #d5d8e5; border-radius: 12px; font-size: 1.1rem; font-weight: 400; }
+.qa-row { display: flex; gap: 12px; }
+.qa-form label.qa-check { flex-direction: row; align-items: center; font-weight: 600; }
+.qa-check input { width: 22px; height: 22px; }
