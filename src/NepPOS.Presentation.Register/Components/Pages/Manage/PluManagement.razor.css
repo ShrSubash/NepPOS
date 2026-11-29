@@ -523,3 +523,41 @@
 .field-hint { display: block; margin: -6px 0 6px; color: #6b6f86; font-size: .85rem; }
 .field-warn { display: block; margin: -6px 0 6px; color: #b42323; font-size: .85rem; font-weight: 600; }
 .field-warn button.link { border: 0; background: none; padding: 0; color: #5b4dff; text-decoration: underline; font-weight: 700; cursor: pointer; }
+
+/* ---- Product picture ---- */
+
+.picture-row {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+    .picture-row input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+.picture-btn {
+    position: relative;
+    overflow: hidden;
+    flex: 0 0 auto;
+    padding: 0.55rem 0.8rem;
+    border-radius: 8px;
+    border: 1px solid #e4e5f0;
+    background: #f4f5f9;
+    color: #3b3f63;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .picture-btn ::deep input[type=file] {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        opacity: 0;
+        font-size: 0;
+        cursor: pointer;
+    }
