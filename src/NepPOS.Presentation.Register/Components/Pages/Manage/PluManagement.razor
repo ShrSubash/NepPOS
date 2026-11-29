@@ -343,12 +343,29 @@ else
                             <label>Category <input @bind="Editing.Category" disabled="@(!CanEditFullDetails)" /></label>
 
                             <label>
-                                Image path
-                                <input @bind="Editing.ImageUrl" disabled="@(!CanEditFullDetails)" placeholder="images/products/example.png" />
+                                Picture
+                                <span class="picture-row">
+                                    <input @bind="Editing.ImageUrl" disabled="@(!CanEditFullDetails)" placeholder="Choose a picture, or paste a web address" />
+                                    @if (CanEditFullDetails)
+                                    {
+                                        <span class="picture-btn">
+                                            Choose…
+                                            <InputFile OnChange="ChoosePictureAsync" accept=".png,.jpg,.jpeg,.webp,.gif,image/*" />
+                                        </span>
+                                        @if (!string.IsNullOrEmpty(Editing.ImageUrl))
+                                        {
+                                            <button type="button" class="picture-btn" @onclick="() => Editing.ImageUrl = null">Remove</button>
+                                        }
+                                    }
+                                </span>
                             </label>
-                            @if (!string.IsNullOrEmpty(Editing.ImageUrl))
+                            @if (ProductImages.Src(Editing.ImageUrl) is { } picture)
                             {
-                                <img src="@Editing.ImageUrl" class="editor-image-preview" alt="" onerror="this.style.display='none'" />
+                                <img src="@picture" class="editor-image-preview" alt="" />
+                            }
+                            else if (!string.IsNullOrWhiteSpace(Editing.ImageUrl))
+                            {
+                                <span class="field-warn">Can't find that picture. Use Choose… to pick it again.</span>
                             }
 
                             <label>Price <input type="number" step="0.01" @bind="Editing.Price" @bind:event="oninput" disabled="@(!CanEditPrice)" /></label>
@@ -636,6 +653,33 @@ else
     private string? ExportedTo;
 
     /// <summary>Reads the chosen file and shows what it would do. Saves nothing.</summary>
+    /// <summary>Copies the chosen picture into the till's pictures folder and puts it on the product.</summary>
+    private async Task ChoosePictureAsync(InputFileChangeEventArgs e)
+    {
+        if (Editing is null)
+            return;
+        try
+        {
+            var file = e.File;
+            if (!ProductImages.IsAllowed(file.Name))
+            {
+                EditError = "Choose a PNG, JPG, WebP or GIF picture.";
+                return;
+            }
+            await using var stream = file.OpenReadStream(ProductImages.MaxBytes);
+            Editing.ImageUrl = await ProductImages.SaveAsync(stream, file.Name);
+            EditError = null;
+        }
+        catch (IOException)
+        {
+            EditError = "That picture is too big (5 MB at most) or couldn't be read.";
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException)
+        {
+            EditError = $"Couldn't use that picture: {ex.Message}";
+        }
+    }
+
     private async Task ReadCsvAsync(InputFileChangeEventArgs e)
     {
         (CsvMessage, ExportedTo, Import) = (null, null, null);

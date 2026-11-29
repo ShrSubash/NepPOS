@@ -437,9 +437,9 @@
             {
                 <button class="product-tile" @onclick="() => AddToCart(product)">
                     <div class="product-image">
-                        @if (!string.IsNullOrEmpty(product.ImageUrl))
+                        @if (ProductImages.Src(product.ImageUrl) is { } picture)
                         {
-                            <img src="@product.ImageUrl" alt="@product.Name" />
+                            <img src="@picture" alt="@product.Name" />
                         }
                         else
                         {

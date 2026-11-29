@@ -10,7 +10,11 @@ public sealed class CustomerDisplayPage : ContentPage
         Title = "NepPOS customer display";
         var view = new BlazorWebView { HostPage = "wwwroot/index.html", StartPath = "/customer-display" };
         view.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Components.Routes) });
-        view.BlazorWebViewInitialized += (_, e) => e.WebView.CoreWebView2.Settings.IsZoomControlEnabled = false;
+        view.BlazorWebViewInitialized += (_, e) =>
+        {
+            e.WebView.CoreWebView2.Settings.IsZoomControlEnabled = false;
+            Services.ProductImages.Map(e.WebView.CoreWebView2);
+        };
         Content = view;
     }
 }
