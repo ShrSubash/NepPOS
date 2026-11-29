@@ -11,6 +11,9 @@ public interface ILocalHardwareService
     Task<HardwareResult> PrintReceiptAsync(ReceiptDocument receipt, CancellationToken cancellationToken = default);
 
     Task<HardwareResult> OpenCashDrawerAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Prints address labels on the label printer (one label per page), at its label size.</summary>
+    Task<HardwareResult> PrintLabelsAsync(IReadOnlyList<AddressLabel> labels, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Loads and saves this register's settings (store details + printer).</summary>

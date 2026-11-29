@@ -9,6 +9,8 @@
 @inject IWebOrderService Orders
 @inject CurrentUserSession Session
 @inject NavigationManager Nav
+@inject NepPOS.Application.Hardware.IRegisterSettingsStore SettingsStore
+@inject NepPOS.Application.Hardware.ILocalHardwareService Hardware
 
 @if (Session.Employee is null)
 {
@@ -70,6 +72,19 @@ else
                     @if (!string.IsNullOrEmpty(order.Note))
                     {
                         <p class="wo-note">“@order.Note”</p>
+                    }
+
+                    @if (order.Status != WebOrderStatus.Cancelled)
+                    {
+                        <div class="test-row wo-label-row">
+                            <span>Bags</span>
+                            <span class="stepper">
+                                <button @onclick="() => Bags = Math.Max(1, Bags - 1)" disabled="@(Bags <= 1)">−</button>
+                                <b>@Bags</b>
+                                <button @onclick="() => Bags = Math.Min(NepPOS.Application.Hardware.AddressLabels.MaxBags, Bags + 1)">+</button>
+                            </span>
+                            <button class="chip" disabled="@PrintingLabels" @onclick="() => PrintLabelsAsync(order)">🏷 Print @(Bags == 1 ? "label" : $"{Bags} labels")</button>
+                        </div>
                     }
 
                     <table class="gc-table wo-lines">
@@ -177,6 +192,8 @@ else
     private WebOrderSale? Paying;
     private string? Message;
     private bool IsError;
+    private int Bags = 1;
+    private bool PrintingLabels;
 
     private bool CanPick => Selected?.Status is WebOrderStatus.Picking;
 
@@ -201,6 +218,8 @@ else
 
     private async Task OpenAsync(Guid id)
     {
+        if (Selected?.Id != id)
+            Bags = 1;   // a different order: start again at one bag
         Selected = await Orders.GetAsync(id);
         Found.Clear();
         Cancelling = false;
@@ -217,11 +236,41 @@ else
 
     private Task SavePicksAsync() => RunAsync(() => Orders.SavePickedAsync(Selected!.Id, Found), "Saved.");
 
-    private Task ReadyAsync() => RunAsync(async () =>
+    private async Task ReadyAsync()
     {
-        await Orders.SavePickedAsync(Selected!.Id, Found);
-        await Orders.MarkReadyAsync(Selected!.Id, Session.Employee?.FullName);
-    }, Selected?.Fulfilment == "Delivery" ? "Ready for the driver." : "Ready. The customer is told it's ready to collect.");
+        var order = Selected;
+        await RunAsync(async () =>
+        {
+            await Orders.SavePickedAsync(Selected!.Id, Found);
+            await Orders.MarkReadyAsync(Selected!.Id, Session.Employee?.FullName);
+        }, Selected?.Fulfilment == "Delivery" ? "Ready for the driver." : "Ready. The customer is told it's ready to collect.");
+
+        // Labels straight away when the till is set to (Manage → Receipt & Printer → Label printer).
+        if (!IsError && order is not null && SettingsStore.Load().LabelPrinter.PrintWhenReady)
+            await PrintLabelsAsync(order, keepMessage: true);
+    }
+
+    /// <summary>One label per bag on the label printer. A printer problem is shown, never stops the order.</summary>
+    private async Task PrintLabelsAsync(WebOrder order, bool keepMessage = false)
+    {
+        PrintingLabels = true;
+        try
+        {
+            var store = SettingsStore.Load().Store;
+            var labels = NepPOS.Application.Hardware.AddressLabels.For(order, Bags, store.BusinessName, store.Phone);
+            var result = await Hardware.PrintLabelsAsync(labels);
+            var text = result.Succeeded
+                ? $"Printed {labels.Count} label{(labels.Count == 1 ? "" : "s")}." + (string.IsNullOrEmpty(result.Message) ? "" : " " + result.Message)
+                : result.Message ?? "Labels not printed.";
+            (Message, IsError) = keepMessage && !string.IsNullOrEmpty(Message) && result.Succeeded
+                ? ($"{Message} {text}", false)
+                : (text, !result.Succeeded);
+        }
+        finally
+        {
+            PrintingLabels = false;
+        }
+    }
 
     private Task CancelAsync() => RunAsync(() => Orders.CancelAsync(Selected!.Id, CancelReason, Session.Employee?.FullName), "Order cancelled. The website tells the customer.");
 

@@ -116,6 +116,9 @@ public sealed record RegisterSettings
 
     /// <summary>The screen facing the customer (Manage → Till options).</summary>
     public CustomerDisplaySettings CustomerDisplay { get; init; } = new();
+
+    /// <summary>Delivery and pickup labels for website orders (Manage → Receipt &amp; Printer).</summary>
+    public LabelPrinterSettings LabelPrinter { get; init; } = new();
 }
 
 /// <summary>A second screen that faces the customer: what they're buying, the total and their change.</summary>

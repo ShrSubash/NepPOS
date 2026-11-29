@@ -143,6 +143,49 @@ else
                 </div>
             </section>
 
+            <section class="card">
+                <h2>Label printer <span class="hint">delivery and pickup labels for website orders</span></h2>
+
+                <label>
+                    Printer
+                    <select @bind="Form.LabelPrinterName">
+                        <option value="">None (no labels)</option>
+                        @foreach (var name in InstalledPrinters)
+                        {
+                            <option value="@name">@name</option>
+                        }
+                        @if (!string.IsNullOrEmpty(Form.LabelPrinterName) && !InstalledPrinters.Contains(Form.LabelPrinterName))
+                        {
+                            <option value="@Form.LabelPrinterName">@Form.LabelPrinterName (not found)</option>
+                        }
+                    </select>
+                    <span class="field-note">Any label printer installed in Windows (Zebra, Brother QL, Dymo, Rollo…). Install its driver first.</span>
+                </label>
+
+                @if (!string.IsNullOrEmpty(Form.LabelPrinterName))
+                {
+                    <label>
+                        Label size
+                        <select @bind="Form.LabelSize">
+                            <option value="@LabelSize.Label100x150">100 × 150 mm (4 × 6", standard shipping label)</option>
+                            <option value="@LabelSize.Label62x100">62 × 100 mm (Brother QL 62 mm roll)</option>
+                            <option value="@LabelSize.Label102x59">102 × 59 mm (Dymo 4XL small)</option>
+                        </select>
+                        <span class="field-note">Set the same size in the printer's Windows settings (Printing preferences) if labels come out cut off.</span>
+                    </label>
+
+                    <label style="flex-direction: row; align-items: center; gap: 0.5rem;">
+                        <input type="checkbox" @bind="Form.LabelPrintWhenReady" style="width: auto;" />
+                        Print the labels when an order is marked "Packed — ready"
+                    </label>
+                }
+
+                <div class="test-row">
+                    <button class="chip" disabled="@(Busy || string.IsNullOrEmpty(Form.LabelPrinterName))" @onclick="TestLabelAsync">🏷 Test label</button>
+                    <span class="field-note">Uses the saved settings — tap Save first.</span>
+                </div>
+            </section>
+
         </div>
     </div>
 }
@@ -217,6 +260,40 @@ else
         }
     }
 
+    // A sample delivery label with this store's details.
+    private async Task TestLabelAsync()
+    {
+        Busy = true;
+        try
+        {
+            var settings = SettingsStore.Load();
+            var sample = new WebOrder
+            {
+                Reference = "TEST-0001",
+                CustomerName = "Test Customer",
+                Phone = "0400 000 000",
+                Fulfilment = "Delivery",
+                Address = "1 Example Street, Minto, NSW 2566",
+                Note = "Test label, not an order",
+                WantedUtc = DateTime.UtcNow.AddHours(2)
+            };
+            var result = await Hardware.PrintLabelsAsync(AddressLabels.For(sample, 1, settings.Store.BusinessName, settings.Store.Phone));
+            if (result.Succeeded)
+            {
+                Message = "Test label sent. " + result.Message;
+                IsError = false;
+            }
+            else
+            {
+                ShowError(result.Message ?? "Test label failed.");
+            }
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
     private void RefreshPrinters() => InstalledPrinters = Printers.GetInstalledPrinters().ToList();
 
     private async Task Save()
@@ -244,7 +321,7 @@ else
             // Only the store and printer change here: keep what other screens set (reports, payment types, surcharges).
             var current = SettingsStore.Load();
             var edited = Form.ToSettings();
-            var settings = current with { Store = edited.Store, Printer = edited.Printer };
+            var settings = current with { Store = edited.Store, Printer = edited.Printer, LabelPrinter = edited.LabelPrinter };
             SettingsStore.Save(settings);
 
             await Journal.WriteAsync(JournalEventType.SettingsChanged,
@@ -290,6 +367,10 @@ else
 
         public bool PrintMerchantCopy { get; set; }
 
+        public string LabelPrinterName { get; set; } = "";
+        public LabelSize LabelSize { get; set; } = LabelSize.Label100x150;
+        public bool LabelPrintWhenReady { get; set; }
+
         public CardSlipMode CustomerCardSlip { get; set; } = CardSlipMode.Ask;
 
         // Same reason as ReceiptDefault: the select binds to text, not a bool.
@@ -313,7 +394,10 @@ else
             DrawerMode = s.Printer.DrawerMode,
             AutoPrint = s.Printer.AutoPrint,
             PrintMerchantCopy = s.Printer.PrintMerchantCopy,
-            CustomerCardSlip = s.Printer.CustomerCardSlip
+            CustomerCardSlip = s.Printer.CustomerCardSlip,
+            LabelPrinterName = s.LabelPrinter.PrinterName,
+            LabelSize = s.LabelPrinter.Size,
+            LabelPrintWhenReady = s.LabelPrinter.PrintWhenReady
         };
 
         public RegisterSettings ToSettings() => new()
@@ -335,6 +419,12 @@ else
                 AutoPrint = AutoPrint,
                 PrintMerchantCopy = PrintMerchantCopy,
                 CustomerCardSlip = CustomerCardSlip
+            },
+            LabelPrinter = new LabelPrinterSettings
+            {
+                PrinterName = LabelPrinterName,
+                Size = LabelSize,
+                PrintWhenReady = LabelPrintWhenReady && LabelPrinterName.Length > 0
             }
         };
     }
