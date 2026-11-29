@@ -24,7 +24,9 @@ public sealed class WebOrderService : IWebOrderService
     private readonly NepPosDbContext _db;
     private readonly RegisterTerminal _terminal;
     private readonly IJournal? _journal;
-    private bool _completionQueued;
+    // The sale whose order update is already queued in this unit of work, so a retried save of the SAME sale doesn't
+    // queue it twice. Per sale, not a flag: this service lives as long as the till is open and completes many orders.
+    private Guid? _completionQueuedFor;
 
     public WebOrderService(NepPosDbContext db, RegisterTerminal terminal, IJournal? journal = null)
     {
@@ -147,7 +149,7 @@ public sealed class WebOrderService : IWebOrderService
         }
 
         // The order, its status event and the sale (with its stock and payments) go in one save.
-        if (!_completionQueued)
+        if (_completionQueuedFor != sale.Id)
         {
             var order = await OpenAsync(id, cancellationToken);
             foreach (var line in order.Lines)
@@ -160,7 +162,7 @@ public sealed class WebOrderService : IWebOrderService
             order.UpdatedUtc = DateTime.UtcNow;
             _db.OutboxMessages.Add(OutboxMessage.WebOrderStatus(new WebOrderStatusV1(order.Id, WebOrderStatuses.Completed, DateTime.UtcNow,
                 Picked(order), sale.GrandTotal, prepared.RefundDue, sale.InvoiceNumber, By: sale.EmployeeName), _terminal.StoreId, _terminal.RegisterId));
-            _completionQueued = true;
+            _completionQueuedFor = sale.Id;
         }
 
         await repository.AddAsync(sale, cancellationToken);

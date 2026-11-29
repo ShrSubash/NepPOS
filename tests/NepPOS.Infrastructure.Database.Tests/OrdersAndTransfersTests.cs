@@ -130,6 +130,35 @@ public class OrdersAndTransfersTests : IDisposable
     }
 
     [Fact]
+    public async Task One_till_session_completes_every_order_it_finishes_not_just_the_first()
+    {
+        // The till keeps one order service while it's open: the second order must be completed too (it used to stay Ready).
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        await ReceiveAsync(_optionsA, StoreA,
+            Shared(SyncEventTypes.OrderPlaced, Order(first, product: _riceSyncId), fromWebsite: true),
+            Shared(SyncEventTypes.OrderPlaced, Order(second, product: _riceSyncId) with { Reference = "ORD-1002" }, fromWebsite: true));
+
+        await using (var db = new NepPosDbContext(_optionsA))
+        {
+            var service = new WebOrderService(db, StoreA);
+            foreach (var id in new[] { first, second })
+            {
+                await service.StartPickingAsync(id, "Sam");
+                await service.MarkReadyAsync(id, "Sam");
+                var prepared = await service.PrepareSaleAsync(id, 1, "Sam");
+                var tender = new TenderSession(prepared.Sale.Id, prepared.Sale.GrandTotal);
+                prepared.Prepay(tender, "ORD");
+                await service.CompleteAsync(id, prepared, tender);
+            }
+        }
+
+        await using var check = new NepPosDbContext(_optionsA);
+        Assert.All(await check.WebOrders.ToListAsync(), o => Assert.Equal(WebOrderStatus.Completed, o.Status));
+        Assert.Equal(2, await check.SaleTransactions.CountAsync());
+    }
+
+    [Fact]
     public async Task Pay_at_the_store_part_is_left_for_the_cashier_and_account_part_goes_on_the_account()
     {
         Customer customer;
