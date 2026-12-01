@@ -18,7 +18,10 @@ public static class WebOrderStatuses
     /// <summary>Cancelled by the store or the website. Nothing was sold.</summary>
     public const string Cancelled = "Cancelled";
 
-    public static readonly IReadOnlyList<string> All = new[] { Placed, Picking, Ready, Completed, Cancelled };
+    /// <summary>A delivery order that was sent out (Completed) has reached the customer. Only ever follows Completed.</summary>
+    public const string Delivered = "Delivered";
+
+    public static readonly IReadOnlyList<string> All = new[] { Placed, Picking, Ready, Completed, Cancelled, Delivered };
 }
 
 /// <summary>How the customer gets the order.</summary>

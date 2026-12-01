@@ -147,7 +147,18 @@ else
                             </div>
                             break;
                         case WebOrderStatus.Completed:
-                            <p class="wo-done">✔ Completed · invoice #@order.InvoiceNumber · @order.FinalTotal?.ToString("C")
+                            <p class="wo-done">✔ @(order.Fulfilment == "Delivery" ? "Sent out" : "Completed") · invoice #@order.InvoiceNumber · @order.FinalTotal?.ToString("C")
+                                @if (order.RefundDue > 0) { <span> · @order.RefundDue?.ToString("C") to be refunded online</span> }</p>
+                            @if (order.Fulfilment == "Delivery")
+                            {
+                                <div class="test-row">
+                                    <button class="save-btn big" @onclick="DeliveredAsync">Delivered ✓</button>
+                                    <span class="field-note">When the driver has handed it over. The website shows the customer it's delivered.</span>
+                                </div>
+                            }
+                            break;
+                        case WebOrderStatus.Delivered:
+                            <p class="wo-done">✔ Delivered · invoice #@order.InvoiceNumber · @order.FinalTotal?.ToString("C")
                                 @if (order.RefundDue > 0) { <span> · @order.RefundDue?.ToString("C") to be refunded online</span> }</p>
                             break;
                         default:
@@ -272,6 +283,8 @@ else
         }
     }
 
+    private Task DeliveredAsync() => RunAsync(() => Orders.MarkDeliveredAsync(Selected!.Id, Session.Employee?.FullName), "Delivered. The website shows the customer it's arrived.");
+
     private Task CancelAsync() => RunAsync(() => Orders.CancelAsync(Selected!.Id, CancelReason, Session.Employee?.FullName), "Order cancelled. The website tells the customer.");
 
     private async Task CompleteAsync()
@@ -328,6 +341,7 @@ else
         WebOrderStatus.Picking => "Picking",
         WebOrderStatus.Ready => "Ready",
         WebOrderStatus.Completed => "Done",
+        WebOrderStatus.Delivered => "Delivered",
         _ => "Cancelled"
     };
 

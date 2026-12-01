@@ -249,7 +249,12 @@ public sealed class SharedDataStore : ISharedDataStore
     {
         var order = _db.WebOrders.Local.FirstOrDefault(w => w.Id == s.OrderId)
                     ?? await _db.WebOrders.Include(w => w.Lines).FirstOrDefaultAsync(w => w.Id == s.OrderId, cancellationToken);
-        if (order is null || !order.IsOpen || !Enum.TryParse<WebOrderStatus>(s.Status, ignoreCase: true, out var status) || status == order.Status)
+        if (order is null || !Enum.TryParse<WebOrderStatus>(s.Status, ignoreCase: true, out var status) || status == order.Status)
+            return false;
+        // An open order moves on; a sent-out delivery can still become Delivered; nothing else reopens.
+        if (!(order.IsOpen || status == WebOrderStatus.Delivered && order.Status == WebOrderStatus.Completed))
+            return false;
+        if (status == WebOrderStatus.Delivered && order.Status != WebOrderStatus.Completed)
             return false;
 
         order.Status = status;
