@@ -11,6 +11,7 @@
 @inject CurrentUserSession Session
 @inject IStockReceivingService Receiving
 @inject NavigationManager Nav
+@inject NepPOS.Application.Catalog.IWebsiteCategoryStore WebsiteCategories
 
 @if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager)
 {
@@ -75,9 +76,9 @@ else
                 {
                     <input class="plu-move" list="plu-dept-names" placeholder="New department name" @bind="MoveTo" @bind:event="oninput" />
                     <datalist id="plu-dept-names">
-                        @foreach (var d in Departments)
+                        @foreach (var name in CategoryChoices)
                         {
-                            <option value="@d.Name"></option>
+                            <option value="@name"></option>
                         }
                     </datalist>
                     <button class="primary" disabled="@string.IsNullOrWhiteSpace(MoveTo)" @onclick="MoveSelectedAsync">Move</button>
@@ -338,7 +339,29 @@ else
                             {
                                 <span class="field-warn">Already on @barcodeOwner.Name.</span>
                             }
-                            <label>Category <input @bind="Editing.Category" disabled="@(!CanEditFullDetails)" /></label>
+                            <label>
+                                Category
+                                @if (!NewCategory)
+                                {
+                                    @* The till's and the website's categories together, so both use the same names. *@
+                                    <select value="@Editing.Category" @onchange="CategoryChosen" disabled="@(!CanEditFullDetails)">
+                                        <option value="">Choose a category…</option>
+                                        @foreach (var name in CategoryChoices)
+                                        {
+                                            <option value="@name" selected="@string.Equals(name, Editing.Category?.Trim(), StringComparison.OrdinalIgnoreCase)">@name</option>
+                                        }
+                                        <option value="@NewCategoryValue">+ New category…</option>
+                                    </select>
+                                }
+                                else
+                                {
+                                    <span class="picture-row">
+                                        <input @bind="Editing.Category" @bind:event="oninput" placeholder="New category name" />
+                                        <button type="button" class="picture-btn" @onclick="() => NewCategory = false">List</button>
+                                    </span>
+                                    <span class="field-hint">Added to the website too, the first time a product in it goes on the website.</span>
+                                }
+                            </label>
 
                             <label>
                                 Picture
@@ -579,9 +602,39 @@ else
 
     private string? EditError;
 
+    // ---- Category: one list for the till and the website ----
+
+    private const string NewCategoryValue = "__new__";
+    private bool NewCategory;
+
+    /// <summary>This till's categories and the website's (as Head Office last sent them), without repeats.</summary>
+    private IReadOnlyList<string> CategoryChoices => Products
+        .Select(p => p.Category?.Trim() ?? "")
+        .Concat(WebsiteCategories.Load())
+        .Where(n => n.Length > 0)
+        .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
+        .Select(g => g.First())
+        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private void CategoryChosen(ChangeEventArgs e)
+    {
+        if (Editing is null)
+            return;
+        var value = e.Value as string ?? "";
+        if (value == NewCategoryValue)
+        {
+            NewCategory = true;
+            Editing.Category = "";
+            return;
+        }
+        Editing.Category = value;
+    }
+
     private void StartNew()
     {
         EditError = null;
+        NewCategory = false;
         // The next free PLU, so numbers are never repeated by guesswork.
         Editing = new Product { IsActive = true, Plu = PluRules.NextFree(Products.Select(p => p.Plu)) };
         EditingPacks = Array.Empty<ProductVariant>();
@@ -591,6 +644,7 @@ else
     private async Task Edit(Product p)
     {
         EditError = null;
+        NewCategory = false;
         EditingPacks = CanSeeCostPrice ? await Receiving.GetPacksAsync(p.Id) : Array.Empty<ProductVariant>();
         Editing = new Product
         {
@@ -626,6 +680,10 @@ else
     private async Task Save()
     {
         if (Editing is null) return;
+
+        // "noodles" typed as new is the existing "Noodles": one spelling for the till and the website.
+        var typed = Editing.Category?.Trim() ?? "";
+        Editing.Category = CategoryChoices.FirstOrDefault(c => string.Equals(c, typed, StringComparison.OrdinalIgnoreCase)) ?? typed;
 
         EditError = PluRules.Problem(Editing, Products);
         if (EditError is not null) return;

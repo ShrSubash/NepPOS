@@ -22,6 +22,39 @@ public static class WebsiteOrderEndpoints
         website.MapGet("/orders/changes", ChangesAsync);
         website.MapGet("/orders/{id:guid}", GetAsync);
         website.MapPost("/orders/{id:guid}/cancel", CancelAsync);
+        website.MapPut("/catalog/categories", SetCategoriesAsync);
+    }
+
+    /// <summary>
+    /// The website's categories, passed to every register as <c>categories.changed</c> so the till offers the same
+    /// names. The website sends its list on every sync; a list that hasn't changed is not passed on again.
+    /// </summary>
+    internal static async Task<IResult> SetCategoriesAsync(CategoriesChangedV1 request, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
+    {
+        var tenantId = WebsiteApiKeyHandler.TenantOf(http.User);
+        var names = CategoriesChangedV1.Clean(request?.Names);
+        var payload = JsonSerializer.Serialize(new CategoriesChangedV1(names), SyncJson.Options);
+
+        var last = await db.WebsiteEvents.AsNoTracking()
+            .Where(e => e.TenantId == tenantId && e.Type == SyncEventTypes.CategoriesChanged)
+            .OrderByDescending(e => e.Id)
+            .Select(e => e.Payload)
+            .FirstOrDefaultAsync(ct);
+        if (last == payload)
+            return Results.Ok(new { names.Count, Changed = false });
+
+        db.WebsiteEvents.Add(new WebsiteEvent
+        {
+            EventId = Guid.NewGuid(),
+            TenantId = tenantId,
+            WebsiteKeyId = WebsiteApiKeyHandler.KeyOf(http.User),
+            Type = SyncEventTypes.CategoriesChanged,
+            Version = CategoriesChangedV1.Version,
+            OccurredAtUtc = DateTime.UtcNow,
+            Payload = payload
+        });
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { names.Count, Changed = true });
     }
 
     internal static async Task<IResult> PlaceAsync(PlaceWebOrderRequest request, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)

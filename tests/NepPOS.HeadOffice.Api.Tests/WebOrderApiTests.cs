@@ -71,6 +71,26 @@ public sealed class WebOrderApiTests : IDisposable
         (await website.GetFromJsonAsync<WebOrderChanges>($"/api/v1/orders/changes?after={after}", SyncJson.Options))!;
 
     [Fact]
+    public async Task WebsiteCategories_ReachTheRegisters_OnlyWhenTheyChange()
+    {
+        var (_, register, website) = await BusinessAsync("Hamro Grocery");
+        async Task<List<SharedEvent>> CategoryEventsAsync() =>
+            (await register.GetFromJsonAsync<SharedEventsResponse>("/api/v1/sync/shared?after=0&afterWeb=0", SyncJson.Options))!
+                .Events.Where(e => e.Event.Type == SyncEventTypes.CategoriesChanged).ToList();
+
+        Assert.True((await website.PutAsJsonAsync("/api/v1/catalog/categories", new CategoriesChangedV1(new[] { "Noodles", " Spices ", "noodles", "" }), SyncJson.Options)).IsSuccessStatusCode);
+        Assert.True((await website.PutAsJsonAsync("/api/v1/catalog/categories", new CategoriesChangedV1(new[] { "Spices", "Noodles" }), SyncJson.Options)).IsSuccessStatusCode);
+
+        var events = await CategoryEventsAsync();
+        var only = Assert.Single(events);   // the same list again is not passed on
+        Assert.True(only.FromWebsite);
+        Assert.Equal(new[] { "Noodles", "Spices" }, only.Event.Payload.Deserialize<CategoriesChangedV1>(SyncJson.Options)!.Names);
+
+        await website.PutAsJsonAsync("/api/v1/catalog/categories", new CategoriesChangedV1(new[] { "Noodles", "Spices", "Snacks" }), SyncJson.Options);
+        Assert.Equal(2, (await CategoryEventsAsync()).Count);
+    }
+
+    [Fact]
     public async Task PlacedOrder_ReachesTheRegisters_AndAResendIsHarmless()
     {
         var (storeId, register, website) = await BusinessAsync("Hamro Grocery");

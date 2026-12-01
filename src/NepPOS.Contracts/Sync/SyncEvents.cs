@@ -39,6 +39,9 @@ public static class SyncEventTypes
     /// <summary>A transfer arrived and was counted in. Payload: <see cref="Orders.TransferReceivedV1"/>. Shared with every register.</summary>
     public const string TransferReceived = "transfer.received";
 
+    /// <summary>The website's list of categories (departments). Payload: <see cref="CategoriesChangedV1"/>. From the website only.</summary>
+    public const string CategoriesChanged = "categories.changed";
+
     /// <summary>
     /// Events Head Office passes on to the owner's other registers (GET /api/v1/sync/shared), so customers,
     /// accounts, gift cards, website orders and transfers are the same at every store.
@@ -283,4 +286,26 @@ public sealed record SharedEventsResponse(IReadOnlyList<SharedEvent> Events, lon
 public sealed record StockChangedV1(Guid ProductId, decimal StockOnHand)
 {
     public const int Version = 1;
+}
+
+/// <summary>
+/// Version 1 of <c>categories.changed</c>: every category on the website, by name. The registers offer these (with their
+/// own) when a product's category is chosen, so the till and the website use the same names. Also the body of
+/// PUT /api/v1/catalog/categories (website key).
+/// </summary>
+public sealed record CategoriesChangedV1(IReadOnlyList<string> Names)
+{
+    public const int Version = 1;
+    public const int MaxNames = 500;
+    public const int MaxLength = 100;
+
+    /// <summary>Trimmed, without blanks or repeats (ignoring case), sorted: the same list always looks the same.</summary>
+    public static IReadOnlyList<string> Clean(IEnumerable<string?>? names) =>
+        (names ?? Array.Empty<string?>())
+            .Select(n => n?.Trim() ?? "")
+            .Where(n => n.Length is > 0 and <= MaxLength)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .Take(MaxNames)
+            .ToList();
 }
