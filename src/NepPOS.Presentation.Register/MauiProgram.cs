@@ -140,6 +140,7 @@ public static class MauiProgram
 
         // Receipt & printer settings (per register) and the installed-printer list.
         builder.Services.AddSingleton<IRegisterSettingsStore, JsonRegisterSettingsStore>();
+        builder.Services.AddSingleton<NepPOS.Application.Catalog.IWebsiteCategoryStore>(_ => new NepPOS.Infrastructure.Adapters.Hardware.JsonWebsiteCategoryStore());
         builder.Services.AddSingleton<IPrinterDirectory, WindowsPrinterDirectory>();
         builder.Services.AddSingleton<ILocalHardwareService, LocalHardwareService>();
 

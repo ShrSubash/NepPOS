@@ -22,10 +22,14 @@ public sealed class SharedDataStore : ISharedDataStore
     private readonly RegisterTerminal? _terminal;
 
     /// <param name="terminal">This register's store, so website orders and transfers for other stores are left alone.</param>
-    public SharedDataStore(NepPosDbContext db, RegisterTerminal? terminal = null)
+    private readonly NepPOS.Application.Catalog.IWebsiteCategoryStore? _websiteCategories;
+
+    public SharedDataStore(NepPosDbContext db, RegisterTerminal? terminal = null,
+        NepPOS.Application.Catalog.IWebsiteCategoryStore? websiteCategories = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _terminal = terminal;
+        _websiteCategories = websiteCategories;
     }
 
     public async Task<SharedCursor> GetCursorAsync(CancellationToken cancellationToken = default)
@@ -56,6 +60,7 @@ public sealed class SharedDataStore : ISharedDataStore
                     SyncEventTypes.OrderStatus => await ApplyOrderStatusAsync(Read<WebOrderStatusV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.TransferSent => await ApplyTransferSentAsync(Read<TransferSentV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.TransferReceived => await ApplyTransferReceivedAsync(Read<TransferReceivedV1>(e), cancellationToken) ? 1 : 0,
+                    SyncEventTypes.CategoriesChanged when shared.FromWebsite => ApplyWebsiteCategories(Read<CategoriesChangedV1>(e)) ? 1 : 0,
                     _ => 0   // a newer kind of event this version doesn't know: skip it
                 };
             }
@@ -70,6 +75,15 @@ public sealed class SharedDataStore : ISharedDataStore
 
         await _db.SaveChangesAsync(cancellationToken);
         return changed;
+    }
+
+    /// <summary>The website's category list (the newest replaces the last), for the product editor.</summary>
+    private bool ApplyWebsiteCategories(CategoriesChangedV1 c)
+    {
+        if (_websiteCategories is null)
+            return false;
+        _websiteCategories.Save(CategoriesChangedV1.Clean(c.Names));
+        return true;
     }
 
     private async Task MoveCursorAsync(string name, long value, CancellationToken cancellationToken)

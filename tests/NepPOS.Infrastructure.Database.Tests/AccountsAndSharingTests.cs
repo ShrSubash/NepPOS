@@ -165,6 +165,26 @@ public class AccountsAndSharingTests : IDisposable
         new(id, new SyncEvent(eventId ?? Guid.NewGuid(), type, 1, "STORE-002", "REG-001", id, DateTime.UtcNow,
             JsonSerializer.SerializeToElement(payload, SyncJson.Options)));
 
+    private sealed class FakeWebsiteCategories : NepPOS.Application.Catalog.IWebsiteCategoryStore
+    {
+        public IReadOnlyList<string> Names { get; private set; } = Array.Empty<string>();
+        public IReadOnlyList<string> Load() => Names;
+        public void Save(IReadOnlyList<string> names) => Names = names;
+    }
+
+    [Fact]
+    public async Task Website_categories_are_kept_for_the_product_editor_only_when_they_come_from_the_website()
+    {
+        var store = new FakeWebsiteCategories();
+        var fromWebsite = Shared(1, SyncEventTypes.CategoriesChanged, new CategoriesChangedV1(new[] { "Spices", "Noodles", "noodles" })) with { FromWebsite = true };
+        var fromARegister = Shared(2, SyncEventTypes.CategoriesChanged, new CategoriesChangedV1(new[] { "Not trusted" }));
+
+        await using var db = Db();
+        await new SharedDataStore(db, websiteCategories: store).ApplyAsync(new[] { fromWebsite, fromARegister }, new SharedCursor(2, 1));
+
+        Assert.Equal(new[] { "Noodles", "Spices" }, store.Names);
+    }
+
     [Fact]
     public async Task Shared_customers_accounts_and_gift_cards_are_applied_once()
     {
