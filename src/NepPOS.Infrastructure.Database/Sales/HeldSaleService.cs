@@ -32,6 +32,9 @@ public sealed class HeldSaleService : IHeldSaleService
     public async Task<IReadOnlyList<HeldSale>> ListAsync(CancellationToken cancellationToken = default) =>
         await _db.HeldSales.AsNoTracking().OrderBy(h => h.HeldUtc).ToListAsync(cancellationToken);
 
+    // Deleting takes it off hold just like a recall; the caller journals why.
+    public Task<HeldSale?> DeleteAsync(Guid id, CancellationToken cancellationToken = default) => RecallAsync(id, cancellationToken);
+
     public async Task<HeldSale?> RecallAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var held = await _db.HeldSales.FirstOrDefaultAsync(h => h.Id == id, cancellationToken);

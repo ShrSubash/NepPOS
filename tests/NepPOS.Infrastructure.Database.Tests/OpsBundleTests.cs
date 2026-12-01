@@ -61,6 +61,23 @@ public class OpsBundleTests : IDisposable
     }
 
     [Fact]
+    public async Task Held_sale_can_be_deleted_once_and_is_then_gone()
+    {
+        Guid id;
+        await using (var db = new NepPosDbContext(_options))
+            id = (await new HeldSaleService(db).HoldAsync("Red jacket", 47.50m, 3, "{\"lines\":[]}", "Sam")).Id;
+
+        await using (var db = new NepPosDbContext(_options))
+        {
+            var service = new HeldSaleService(db);
+            Assert.Equal("Red jacket", (await service.DeleteAsync(id))!.Label);
+            Assert.Null(await service.DeleteAsync(id));   // already gone
+            Assert.Null(await service.RecallAsync(id));
+            Assert.Empty(await service.ListAsync());
+        }
+    }
+
+    [Fact]
     public async Task Stocktake_sets_counted_products_and_leaves_the_rest()
     {
         await using (var db = new NepPosDbContext(_options))

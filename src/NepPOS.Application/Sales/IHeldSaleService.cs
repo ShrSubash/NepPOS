@@ -15,4 +15,7 @@ public interface IHeldSaleService
 
     /// <summary>Takes it off hold and returns it (null if another register or a second tap already took it).</summary>
     Task<HeldSale?> RecallAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a held sale without selling it; returns it (null if it was already recalled or deleted).</summary>
+    Task<HeldSale?> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }

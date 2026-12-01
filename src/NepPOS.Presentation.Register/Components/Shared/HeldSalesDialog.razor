@@ -1,30 +1,120 @@
 @using NepPOS.Domain.Entities
 
-@* Sales on hold at this register: tap one to bring it back onto the screen. *@
+@*
+    Hold and Recall in one place.
+    Holding (HoldName set): name the sale, then Hold, or tap a held sale to swap (this one is held, that one comes back).
+    Recalling: tap a held sale to bring it back. Owner/Manager can delete one the customer never came back for (with a reason).
+*@
 <div class="rd-overlay">
     <div class="rd-shell">
         <div class="rd-head">
-            <h2>Recall a held sale</h2>
+            <h2>@(Holding ? "Hold this sale" : "Recall a held sale")</h2>
             <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
         </div>
+
+        @if (Holding)
+        {
+            <label class="gc-label" for="hold-name">Name it, so anyone can find it</label>
+            <div class="rd-find">
+                <input id="hold-name" class="hs-name" @bind="_name" @bind:event="oninput" maxlength="60"
+                       placeholder="Customer, or what they look like (red jacket)" @onkeydown="HoldOnEnterAsync" />
+                <button class="rd-btn primary" @onclick="HoldAsync">Hold</button>
+            </div>
+        }
+
         @if (Held.Count == 0)
         {
-            <p class="rd-muted">Nothing is on hold.</p>
-        }
-        <div class="cu-list">
-            @foreach (var h in Held)
+            @if (!Holding)
             {
-                <button class="cu-row" @onclick="() => OnRecall.InvokeAsync(h)">
-                    <span class="cu-row-name">@h.Label<small>@h.ItemCount @(h.ItemCount == 1 ? "item" : "items") · held @h.HeldUtc.ToLocalTime().ToString("h:mm tt")@(h.EmployeeName is null ? "" : " by " + h.EmployeeName)</small></span>
-                    <span class="hs-total">@h.Total.ToString("C")</span>
-                </button>
+                <p class="rd-muted">Nothing is on hold.</p>
             }
-        </div>
+        }
+        else
+        {
+            @if (Holding)
+            {
+                <p class="gc-label">Or swap: hold this sale and bring back</p>
+            }
+            <div class="cu-list">
+                @foreach (var h in Held)
+                {
+                    <div class="hs-row">
+                        <button class="cu-row hs-main" @onclick="() => PickAsync(h)">
+                            <span class="cu-row-name">@h.Label<small>@h.ItemCount @(h.ItemCount == 1 ? "item" : "items") · held @h.HeldUtc.ToLocalTime().ToString("ddd h:mm tt")@(h.EmployeeName is null ? "" : " by " + h.EmployeeName)</small></span>
+                            <span class="hs-total">@h.Total.ToString("C")</span>
+                        </button>
+                        @if (CanDelete && !Holding)
+                        {
+                            <button class="rd-btn hs-bin" title="Delete this held sale" @onclick="() => StartDelete(h)">🗑</button>
+                        }
+                    </div>
+                    @if (_deleting?.Id == h.Id)
+                    {
+                        <div class="hs-delete">
+                            <input @bind="_reason" @bind:event="oninput" maxlength="120" placeholder="Why? (customer left, duplicate…)" />
+                            <button class="rd-btn danger" disabled="@string.IsNullOrWhiteSpace(_reason)" @onclick="DeleteAsync">Delete</button>
+                            <button class="rd-btn" @onclick="() => _deleting = null">Keep</button>
+                        </div>
+                    }
+                }
+            </div>
+        }
     </div>
 </div>
 
 @code {
     [Parameter] public IReadOnlyList<HeldSale> Held { get; set; } = Array.Empty<HeldSale>();
+
+    /// <summary>Set when holding the sale on screen: the suggested name. Null = just recalling.</summary>
+    [Parameter] public string? HoldName { get; set; }
+
+    /// <summary>Owner or Manager: may delete a held sale.</summary>
+    [Parameter] public bool CanDelete { get; set; }
+
+    [Parameter] public EventCallback<string> OnHold { get; set; }
     [Parameter] public EventCallback<HeldSale> OnRecall { get; set; }
+
+    /// <summary>Hold the sale on screen under this name, then bring back the held one.</summary>
+    [Parameter] public EventCallback<(HeldSale Sale, string HoldAs)> OnSwap { get; set; }
+
+    [Parameter] public EventCallback<(HeldSale Sale, string Reason)> OnDelete { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
+
+    private bool Holding => HoldName is not null;
+    private string _name = "";
+    private HeldSale? _deleting;
+    private string _reason = "";
+
+    protected override void OnParametersSet()
+    {
+        if (Holding && string.IsNullOrEmpty(_name))
+            _name = HoldName!;
+    }
+
+    private string Name => string.IsNullOrWhiteSpace(_name) ? HoldName ?? "" : _name.Trim();
+
+    private Task HoldAsync() => OnHold.InvokeAsync(Name);
+
+    private async Task HoldOnEnterAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await HoldAsync();
+    }
+
+    private Task PickAsync(HeldSale h) => Holding ? OnSwap.InvokeAsync((h, Name)) : OnRecall.InvokeAsync(h);
+
+    private void StartDelete(HeldSale h)
+    {
+        _deleting = h;
+        _reason = "";
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_deleting is null || string.IsNullOrWhiteSpace(_reason))
+            return;
+        var (sale, reason) = (_deleting, _reason.Trim());
+        _deleting = null;
+        await OnDelete.InvokeAsync((sale, reason));
+    }
 }

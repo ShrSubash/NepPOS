@@ -19,6 +19,7 @@
 @inject IEmailOutbox EmailOutbox
 @inject CurrentUserSession Session
 @inject NavigationManager Nav
+@inject NepPOS.Application.Sales.IHeldSaleService HeldSales
 
 @if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager)
 {
@@ -36,6 +37,11 @@ else
             <button class="top-save" disabled="@(Busy || Report is null)" @onclick="() => SaveAsync(pdf: true)">📄 Save PDF</button>
             <button class="top-save" disabled="@(Busy || Report is null)" @onclick="() => SaveAsync(pdf: false)">📊 Save CSV</button>
             <button class="close-day" disabled="@Busy" @onclick="() => Confirming = true">Close day (Z)</button>
+            @if (HeldSalesCount > 0)
+            {
+                @* A sale left on hold was never paid for: the best POS systems warn before the day is closed. *@
+                <span class="held-warn">⚠ @HeldSalesCount @(HeldSalesCount == 1 ? "sale" : "sales") still on hold (@HeldSalesTotal.ToString("C"))</span>
+            }
         </div>
 
         <div class="rpt-body">
@@ -88,6 +94,13 @@ else
                             <strong>Close the day?</strong> This prints the Z and resets today's totals to zero.
                             It can't be undone. Count the cash drawer first.
                         </p>
+                        @if (HeldSalesCount > 0)
+                        {
+                            <p class="held-warn">
+                                ⚠ @HeldSalesCount @(HeldSalesCount == 1 ? "sale is" : "sales are") still on hold (@HeldSalesTotal.ToString("C")), not paid for.
+                                Recall and finish @(HeldSalesCount == 1 ? "it" : "them") on the sell screen, or delete @(HeldSalesCount == 1 ? "it" : "them") there (Recall → 🗑), before closing.
+                            </p>
+                        }
                         <button class="danger" disabled="@Busy" @onclick="CloseDayAsync">@(Busy ? "Closing…" : "Yes, close day")</button>
                         <button class="option" disabled="@Busy" @onclick="() => Confirming = false">Cancel</button>
                     </div>
@@ -400,12 +413,19 @@ else
     {
         if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager) return;
 
+        var held = await HeldSales.ListAsync();
+        (HeldSalesCount, HeldSalesTotal) = (held.Count, held.Sum(h => h.Total));
+
         var saved = SettingsStore.Load();
         Sections = saved.Reports;
         Output = saved.ReportOutput;
         await LoadProductsAsync();
         await LoadAsync();
     }
+
+    // Sales still on hold when the day is closed (shown as a warning; they don't stop the Z).
+    private int HeldSalesCount;
+    private decimal HeldSalesTotal;
 
     private async Task SelectAsync(ReportView view)
     {

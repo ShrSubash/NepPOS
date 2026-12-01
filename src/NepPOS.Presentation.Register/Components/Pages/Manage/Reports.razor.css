@@ -763,3 +763,7 @@
     background: #312e81;
     vertical-align: -1px;
 }
+
+/* Sales still on hold when closing the day. */
+.held-warn { display: inline-block; margin: 0.4rem 0 0 0.75rem; padding: 0.45rem 0.8rem; border-radius: 10px; background: #fff4e0; color: #8a4b00; font-weight: 600; }
+p.held-warn { display: block; margin: 0.6rem 0; }

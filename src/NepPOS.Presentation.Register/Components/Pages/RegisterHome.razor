@@ -272,7 +272,7 @@
                 <div class="function-buttons">
                     <button class="fn-btn fn-secondary" @onclick="VoidCartAsync" disabled="@(CartLines.Count == 0)">Void</button>
                     <button class="fn-btn fn-secondary" disabled="@(Paying || (CartLines.Count == 0 && HeldCount == 0))" @onclick="HoldOrRecallAsync">
-                        @(CartLines.Count == 0 && HeldCount > 0 ? $"Recall ({HeldCount})" : "Hold")
+                        @(CartLines.Count == 0 && HeldCount > 0 ? $"Recall ({HeldCount})" : HeldCount > 0 ? $"Hold · {HeldCount} held" : "Hold")
                     </button>
                     <button class="fn-btn fn-secondary" disabled="@(Paying || GoodsFull <= 0)" @onclick="OpenSaleDiscount">
                         @(SaleDiscount > 0 ? $"Discount −{SaleDiscount:C}" : "Discount")
@@ -334,7 +334,9 @@
 
     @if (ShowRecall)
     {
-        <HeldSalesDialog Held="Held" OnRecall="RecallAsync" OnClose="() => ShowRecall = false" />
+        <HeldSalesDialog Held="Held" HoldName="@HoldName" CanDelete="@(Session.Employee?.Role >= EmployeeRole.Manager)"
+                         OnHold="HoldAsync" OnRecall="RecallAsync" OnSwap="SwapAsync" OnDelete="DeleteHeldAsync"
+                         OnClose="() => ShowRecall = false" />
     }
 
     @if (ShowCustomer)
@@ -553,12 +555,16 @@
     /// <summary>What a held sale keeps: the order, the customer, a whole-sale discount and the surcharge choice.</summary>
     private sealed record HeldCart(List<CartLine> Lines, Guid? CustomerId, decimal SaleDiscount, string? SaleDiscountReason, bool SurchargeOff, bool SurchargeOn);
 
+    // Null = the dialog is for recalling; a name = holding the sale on screen (the suggested name).
+    private string? HoldName;
+
     private async Task HoldOrRecallAsync()
     {
+        Held = await HeldSales.ListAsync();
+        HeldCount = Held.Count;
         if (CartLines.Count == 0)
         {
-            Held = await HeldSales.ListAsync();
-            HeldCount = Held.Count;
+            HoldName = null;
             ShowRecall = true;
             return;
         }
@@ -567,10 +573,56 @@
             ScanError = "Returns can't be put on hold. Finish or void this order first.";
             return;
         }
+        HoldName = SaleCustomer?.Name ?? $"Sale at {DateTime.Now:h:mm tt}";
+        ShowRecall = true;
+    }
+
+    private async Task HoldAsync(string name)
+    {
+        ShowRecall = false;
+        await HoldCurrentAsync(name);
+    }
+
+    /// <summary>Holds the sale on screen and brings back the chosen one, in one tap.</summary>
+    private async Task SwapAsync((HeldSale Sale, string HoldAs) swap)
+    {
+        if (!await HoldCurrentAsync(swap.HoldAs))
+            return;
+        await RecallAsync(swap.Sale);
+        if (ScanError is null)
+            ScanNote = $"{swap.HoldAs} is on hold; {swap.Sale.Label} is back on the screen.";
+    }
+
+    /// <summary>Owner/Manager: a held sale the customer never came back for. Journalled with the reason.</summary>
+    private async Task DeleteHeldAsync((HeldSale Sale, string Reason) delete)
+    {
+        if (!(Session.Employee?.Role >= EmployeeRole.Manager))
+            return;
+        var gone = await HeldSales.DeleteAsync(delete.Sale.Id);
+        if (gone is not null)
+            await Journal.WriteAsync(JournalEventType.HeldSaleDeleted,
+                $"{gone.Label} ({gone.Total:C}, held by {gone.EmployeeName ?? "?"}) deleted from hold by {Session.Employee?.FullName}: {delete.Reason}",
+                amount: gone.Total);
+        Held = await HeldSales.ListAsync();
+        HeldCount = Held.Count;
+        if (HeldCount == 0)
+            ShowRecall = false;
+    }
+
+    private async Task<bool> HoldCurrentAsync(string name)
+    {
+        if (CartLines.Count == 0)
+            return true;
+        if (CartLines.Any(l => l.IsReturn))
+        {
+            ScanError = "Returns can't be put on hold. Finish or void this order first.";
+            ShowRecall = false;
+            return false;
+        }
 
         var total = GrandTotal;
         var json = JsonSerializer.Serialize(new HeldCart(CartLines.ToList(), SaleCustomer?.Id, SaleDiscount, SaleDiscountReason, SurchargeOff, SurchargeOn));
-        var label = SaleCustomer?.Name ?? $"Sale at {DateTime.Now:h:mm tt}";
+        var label = string.IsNullOrWhiteSpace(name) ? SaleCustomer?.Name ?? $"Sale at {DateTime.Now:h:mm tt}" : name.Trim();
         await HeldSales.HoldAsync(label, total, CartLines.Sum(l => l.Quantity), json, Session.Employee?.FullName);
         await Journal.WriteAsync(JournalEventType.SaleHeld, $"{label} put on hold ({total:C})", amount: total);
 
@@ -579,6 +631,7 @@
         HeldCount++;
         ScanError = null;
         ScanNote = $"{label} is on hold. Tap Recall when they're back.";
+        return true;
     }
 
     private async Task RecallAsync(HeldSale held)

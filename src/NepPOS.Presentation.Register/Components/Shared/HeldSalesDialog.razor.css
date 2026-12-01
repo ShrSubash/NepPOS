@@ -42,3 +42,10 @@
 .cu-row-name small { font-weight: 400; color: #7a7e98; }
 .cu-tag { background: #fff4e0; color: #8a4b00; border-radius: 999px; padding: 4px 10px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
 .hs-total { font-weight: 800; font-size: 1.15rem; color: #14162b; }
+.hs-name { text-transform: none !important; }
+.hs-row { display: flex; gap: 8px; align-items: stretch; }
+.hs-main { flex: 1 1 auto; }
+.hs-bin { min-width: 58px; padding: 0; font-size: 1.2rem; }
+.hs-delete { display: flex; gap: 8px; align-items: center; padding: 6px 0 10px 14px; }
+.hs-delete input { flex: 1; min-height: 52px; padding: 0 12px; border: 1px solid #d5d8e5; border-radius: 12px; font-size: 1.05rem; }
+.rd-btn.danger { border: 0; background: #b42323; color: #fff; }
