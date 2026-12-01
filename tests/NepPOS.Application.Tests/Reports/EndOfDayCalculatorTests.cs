@@ -90,6 +90,16 @@ public class EndOfDayCalculatorTests
     }
 
     [Fact]
+    public void Calculate_CountsADeletedHeldSaleAsAVoid()
+    {
+        var journal = new[] { Entry(JournalEventType.SaleVoided, 10.00m), Entry(JournalEventType.HeldSaleDeleted, 47.50m) };
+
+        var report = EndOfDayCalculator.Calculate(Array.Empty<SaleTransaction>(), journal);
+
+        Assert.Equal((2, 57.50m), (report.VoidCount, report.VoidAmount));
+    }
+
+    [Fact]
     public void Calculate_IgnoresSalesThatWereNotCompleted()
     {
         var unfinished = new SaleTransaction("STORE-001", "REG-001");

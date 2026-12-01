@@ -259,8 +259,9 @@ public static class EndOfDayCalculator
             Gst = completed.Sum(s => Cents(s.GstTotal)),
             CashRounding = completed.Sum(s => s.CashRounding),
             Tenders = tenders,
-            VoidCount = Count(JournalEventType.SaleVoided),
-            VoidAmount = entries.Where(e => e.EventType == JournalEventType.SaleVoided).Sum(e => e.Amount ?? 0),
+            // A held sale deleted without being sold is a void too (it was rung up, then thrown away).
+            VoidCount = Count(JournalEventType.SaleVoided) + Count(JournalEventType.HeldSaleDeleted),
+            VoidAmount = entries.Where(e => e.EventType is JournalEventType.SaleVoided or JournalEventType.HeldSaleDeleted).Sum(e => e.Amount ?? 0),
             LinesRemoved = Count(JournalEventType.LineRemoved),
             LinesRemovedAmount = entries.Where(e => e.EventType == JournalEventType.LineRemoved).Sum(e => e.Amount ?? 0),
             NoSales = Count(JournalEventType.NoSale),

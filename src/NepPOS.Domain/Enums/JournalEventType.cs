@@ -58,5 +58,8 @@ public enum JournalEventType
     /// <summary>Someone started or finished a shift (Timesheets), or a manager corrected one.</summary>
     ClockIn,
     ClockOut,
-    ShiftCorrected
+    ShiftCorrected,
+
+    /// <summary>A held sale deleted without being sold (customer never came back), with the reason. Amount = its total.</summary>
+    HeldSaleDeleted
 }
