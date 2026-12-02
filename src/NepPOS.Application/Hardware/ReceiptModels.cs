@@ -131,6 +131,15 @@ public sealed record CustomerDisplaySettings
 
     /// <summary>Lines shown in turn while idle, one per line, e.g. this week's specials.</summary>
     public string IdleMessages { get; init; } = "";
+
+    /// <summary>Play the ads (pictures and videos in the Ads folder) while no sale is going.</summary>
+    public bool ShowAds { get; init; } = true;
+
+    /// <summary>Ad screen: the second screen only plays ads, never the sale (a TV or kiosk screen for advertising).</summary>
+    public bool AdsOnly { get; init; }
+
+    /// <summary>How long each picture shows; videos play to the end.</summary>
+    public int AdSeconds { get; init; } = 8;
 }
 
 public enum ReceiptAlign
