@@ -14,6 +14,7 @@ public sealed class CustomerDisplayPage : ContentPage
         {
             e.WebView.CoreWebView2.Settings.IsZoomControlEnabled = false;
             Services.ProductImages.Map(e.WebView.CoreWebView2);
+            Services.AdLibrary.Map(e.WebView.CoreWebView2);
         };
         Content = view;
     }

@@ -7,6 +7,26 @@
 @inject IRegisterSettingsStore SettingsStore
 
 <div class="cd-shell">
+    @if (ShowingAd is { } ad)
+    {
+        @* Ads: while no sale is going, or all the time on an ad screen. Videos play muted to the end. *@
+        <div class="cd-ad" @key="ad.Url + AdTurn">
+            @if (ad.IsVideo)
+            {
+                <video src="@ad.Url" autoplay muted playsinline @onended="NextAd" @onerror="NextAd"></video>
+            }
+            else
+            {
+                <img src="@ad.Url" alt="" @onerror="NextAd" />
+            }
+            @if (!Settings.AdsOnly)
+            {
+                <div class="cd-ad-bar"><span>@Settings.Welcome</span><span>@StoreName</span></div>
+            }
+        </div>
+    }
+    else
+    {
     @switch (State.Mode)
     {
         case CustomerDisplayState.DisplayMode.Selling:
@@ -56,8 +76,9 @@
             </div>
             break;
     }
+    }
 
-    @if (State.ServerName is { } server)
+    @if (State.ServerName is { } server && ShowingAd is null)
     {
         <div class="cd-served">
             <span class="cd-served-face">@(State.ServerAvatar ?? server[..1].ToUpperInvariant())</span>
@@ -74,6 +95,43 @@
     private string StoreName = "";
     private int MessageIndex;
     private Timer? _rotate;
+
+    // ---- Ads ----
+    private IReadOnlyList<AdLibrary.Ad> Ads = Array.Empty<AdLibrary.Ad>();
+    private int AdIndex;
+    private int AdTurn;          // changes each turn, so a single video starts again
+    private DateTime _adShownUtc = DateTime.UtcNow;
+    private DateTime _adsReadUtc = DateTime.MinValue;
+
+    /// <summary>The ad to show now, or null to show the welcome / the sale.</summary>
+    private AdLibrary.Ad? ShowingAd =>
+        Ads.Count > 0 && (Settings.AdsOnly || Settings.ShowAds && State.Mode == CustomerDisplayState.DisplayMode.Idle)
+            ? Ads[AdIndex % Ads.Count]
+            : null;
+
+    private void NextAd()
+    {
+        AdIndex++;
+        AdTurn++;
+        _adShownUtc = DateTime.UtcNow;
+        StateHasChanged();
+    }
+
+    // Every second: pick up new files once a minute; move on from a picture after AdSeconds (videos say when they end).
+    private void AdTick()
+    {
+        if (DateTime.UtcNow - _adsReadUtc > TimeSpan.FromMinutes(1))
+        {
+            _adsReadUtc = DateTime.UtcNow;
+            var fresh = AdLibrary.List();
+            if (!fresh.Select(a => a.Name).SequenceEqual(Ads.Select(a => a.Name)))
+                _ = InvokeAsync(() => { Ads = fresh; StateHasChanged(); });
+        }
+        if (ShowingAd is { IsVideo: false } && DateTime.UtcNow - _adShownUtc >= TimeSpan.FromSeconds(Math.Clamp(Settings.AdSeconds, 3, 120)))
+            _ = InvokeAsync(NextAd);
+    }
+
+    private Timer? _ads;
 
     protected override void OnInitialized()
     {
@@ -92,6 +150,9 @@
             MessageIndex++;
             _ = InvokeAsync(StateHasChanged);
         }, null, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(6));
+
+        if (Settings.ShowAds || Settings.AdsOnly)
+            _ads = new Timer(_ => AdTick(), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
     }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
@@ -100,5 +161,6 @@
     {
         State.Changed -= OnChanged;
         _rotate?.Dispose();
+        _ads?.Dispose();
     }
 }

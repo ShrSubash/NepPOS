@@ -34,8 +34,10 @@ else
 
         <div class="settings-body">
             <section class="card">
-                <h2>Customer display <span class="hint">a second screen facing the customer</span></h2>
-                <label class="check"><input type="checkbox" @bind="Display.Enabled" /> Show the basket, total and change on the second monitor</label>
+                <h2>Second screen <span class="hint">customer display, ads, or an ad screen</span></h2>
+                <label class="check"><input type="radio" name="screen" checked="@(!Display.Enabled)" @onchange="() => Display.Enabled = false" /> Off</label>
+                <label class="check"><input type="radio" name="screen" checked="@(Display.Enabled && !Display.AdsOnly)" @onchange="() => (Display.Enabled, Display.AdsOnly) = (true, false)" /> Customer display: the basket, total and change (ads play between customers)</label>
+                <label class="check"><input type="radio" name="screen" checked="@(Display.Enabled && Display.AdsOnly)" @onchange="() => (Display.Enabled, Display.AdsOnly) = (true, true)" /> Ad screen: only ads, all the time (a TV or kiosk screen facing the shop)</label>
                 <span class="field-note @(Monitors < 2 ? "bad" : "ok")">
                     @(Monitors < 2 ? "Only one monitor is connected now. Plug in the second screen, then save." : $"{Monitors} monitors connected. The display opens full screen on the one the till isn't on.")
                 </span>
@@ -44,6 +46,22 @@ else
                     Messages while no one is paying (one per line, shown in turn)
                     <textarea rows="4" @bind="Display.IdleMessages" placeholder="Basmati rice 5kg $18 this week&#10;Earn points online: hamrogrocerymarket.com.au"></textarea>
                 </label>
+
+                <h3 class="sub-head">Ads</h3>
+                @if (!Display.AdsOnly)
+                {
+                    <label class="check"><input type="checkbox" @bind="Display.ShowAds" /> Play the ads while no one is being served</label>
+                }
+                <label>Seconds per picture (videos play to the end) <input type="number" min="3" max="120" @bind="Display.AdSeconds" /></label>
+                <span class="field-note @(AdCount > 0 ? "ok" : "")">
+                    @(AdCount == 0
+                        ? "No ads yet. Put pictures (JPG, PNG) or videos (MP4) in the Ads folder; name them 01-…, 02-… for the order."
+                        : $"{AdCount} ad(s) in the folder. New files show within a minute, no restart needed.")
+                </span>
+                <div class="test-row">
+                    <button class="chip" @onclick="OpenAdsFolder">📂 Open the Ads folder</button>
+                    <button class="chip" @onclick="() => AdCount = AdLibrary.List().Count">↻ Count again</button>
+                </div>
             </section>
 
             <section class="card">
@@ -83,6 +101,19 @@ else
     private PriceForm Prices = new();
     private string TestCode = "";
     private int Monitors = 1;
+    private int AdCount;
+
+    private void OpenAdsFolder()
+    {
+        try
+        {
+            AdLibrary.OpenFolder();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            (Message, IsError) = ($"Couldn't open the folder. It's {AdLibrary.Folder}", true);
+        }
+    }
     private string? Message;
     private bool IsError;
 
@@ -106,6 +137,7 @@ else
         Display = DisplayForm.From(settings.CustomerDisplay);
         Prices = PriceForm.From(settings.PriceBarcodes);
         Monitors = CustomerDisplayWindow.MonitorCount();
+        AdCount = AdLibrary.List().Count;
     }
 
     private async Task SaveAsync()
@@ -145,14 +177,24 @@ else
         public bool Enabled { get; set; }
         public string Welcome { get; set; } = "";
         public string IdleMessages { get; set; } = "";
+        public bool ShowAds { get; set; } = true;
+        public bool AdsOnly { get; set; }
+        public int AdSeconds { get; set; } = 8;
 
-        public static DisplayForm From(CustomerDisplaySettings s) => new() { Enabled = s.Enabled, Welcome = s.Welcome, IdleMessages = s.IdleMessages };
+        public static DisplayForm From(CustomerDisplaySettings s) => new()
+        {
+            Enabled = s.Enabled, Welcome = s.Welcome, IdleMessages = s.IdleMessages,
+            ShowAds = s.ShowAds, AdsOnly = s.AdsOnly, AdSeconds = s.AdSeconds
+        };
 
         public CustomerDisplaySettings ToSettings() => new()
         {
             Enabled = Enabled,
             Welcome = string.IsNullOrWhiteSpace(Welcome) ? "Welcome" : Welcome.Trim(),
-            IdleMessages = IdleMessages.Trim()
+            IdleMessages = IdleMessages.Trim(),
+            ShowAds = ShowAds,
+            AdsOnly = AdsOnly,
+            AdSeconds = Math.Clamp(AdSeconds, 3, 120)
         };
     }
 

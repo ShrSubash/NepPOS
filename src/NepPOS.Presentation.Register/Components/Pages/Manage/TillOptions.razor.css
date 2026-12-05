@@ -244,3 +244,7 @@
     color: #14162b;
     resize: vertical;
 }
+
+/* Second screen: the Ads part under the display options. */
+.card .sub-head { margin: 0.8rem 0 0.2rem; font-size: 1rem; color: #3b3f63; }
+.card label.check input[type=radio] { width: auto; }
