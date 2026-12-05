@@ -29,6 +29,7 @@ public static class WebsiteEndpoints
         website.MapGet("/stores", GetStoresAsync);
         website.MapGet("/reports/sales", GetSalesAsync);
         website.MapGet("/catalog/changes", GetCatalogChangesAsync);
+        website.MapProductImageReads();
         website.MapWebsiteAccountEndpoints();
         website.MapGet("/stock/changes", GetStockChangesAsync);
         website.MapWebsiteOrderEndpoints();

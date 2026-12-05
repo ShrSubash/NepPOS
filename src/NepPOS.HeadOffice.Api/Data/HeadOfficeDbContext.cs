@@ -21,6 +21,7 @@ public sealed class HeadOfficeDbContext : DbContext
     public DbSet<ReceivedEvent> ReceivedEvents => Set<ReceivedEvent>();
     public DbSet<WebsiteKey> WebsiteKeys => Set<WebsiteKey>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
+    public DbSet<ProductImageRow> ProductImages => Set<ProductImageRow>();
     public DbSet<WebsiteEvent> WebsiteEvents => Set<WebsiteEvent>();
     public DbSet<StockLevelRow> StockLevels => Set<StockLevelRow>();
     public DbSet<WebOrderRow> WebOrders => Set<WebOrderRow>();
@@ -193,6 +194,17 @@ public sealed class HeadOfficeDbContext : DbContext
             // The event that last changed it: its database id is the catalog's change number.
             entity.HasOne(c => c.LastEvent).WithMany().HasForeignKey(c => c.LastEventId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(c => new { c.StoreId, c.LastEventId });
+        });
+
+        modelBuilder.Entity<ProductImageRow>(entity =>
+        {
+            entity.HasKey(i => i.Id);
+            entity.HasIndex(i => new { i.TenantId, i.ProductId }).IsUnique();
+            entity.HasIndex(i => new { i.TenantId, i.Id });
+            entity.Property(i => i.ContentType).IsRequired().HasMaxLength(50);
+            entity.Property(i => i.Sha256).IsRequired().HasMaxLength(64);
+            entity.Property(i => i.Data).IsRequired();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(i => i.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TenantLicence>(entity =>
@@ -462,6 +474,21 @@ public sealed class SharedGiftCardLine
 /// The latest copy of one product at one store, from the newest <c>product.changed</c> its registers sent.
 /// The events themselves stay in <see cref="ReceivedEvent"/>; this is what the website reads.
 /// </summary>
+/// <summary>
+/// A product's picture, uploaded by a register, for the business's website. One row per product: a new picture
+/// replaces the row (so it gets a new <see cref="Id"/>, which is the change number the website reads after).
+/// </summary>
+public sealed class ProductImageRow
+{
+    public long Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ProductId { get; set; }
+    public string ContentType { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public byte[] Data { get; set; } = Array.Empty<byte>();
+    public DateTime UploadedUtc { get; set; }
+}
+
 public sealed class CatalogItem
 {
     public Guid TenantId { get; set; }

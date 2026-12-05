@@ -66,6 +66,20 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
         return await SendAsync<List<NepPOS.Contracts.Orders.StoreRef>>(Authorised(connection, HttpMethod.Get, "api/v1/sync/stores"), cancellationToken);
     }
 
+    public async Task<bool> UploadProductImageAsync(HeadOfficeConnection connection, Guid productId, byte[] picture, string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(picture);
+        var message = Authorised(connection, HttpMethod.Put, $"api/v1/catalog/products/{productId}/image");
+        message.Content = new ByteArrayContent(picture);
+        message.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        var answer = await SendAsync<ImageUploadAnswer>(message, cancellationToken);
+        return answer.Changed;
+    }
+
+    private sealed record ImageUploadAnswer(string Sha256, bool Changed);
+
     private static HttpRequestMessage Authorised(HeadOfficeConnection connection, HttpMethod method, string path)
     {
         var message = new HttpRequestMessage(method, Url(connection.BaseUrl, path));

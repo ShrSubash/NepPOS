@@ -66,6 +66,13 @@ public interface IHeadOfficeClient
     /// <summary>The owner's stores (GET /api/v1/sync/stores), for sending transfers.</summary>
     Task<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>> GetStoresAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>>(Array.Empty<NepPOS.Contracts.Orders.StoreRef>());
+
+    /// <summary>
+    /// Sends a product's picture for the website (PUT /api/v1/catalog/products/{productId}/image).
+    /// Returns false when Head Office already had this exact picture.
+    /// </summary>
+    Task<bool> UploadProductImageAsync(HeadOfficeConnection connection, Guid productId, byte[] picture, string contentType,
+        CancellationToken cancellationToken = default) => Task.FromResult(false);
 }
 
 /// <summary>

@@ -12,6 +12,7 @@
 @inject IStockReceivingService Receiving
 @inject NavigationManager Nav
 @inject NepPOS.Application.Catalog.IWebsiteCategoryStore WebsiteCategories
+@inject ProductPictureUploader Pictures
 
 @if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager)
 {
@@ -31,6 +32,7 @@ else
                     </label>
                     <button class="top-save" title="Save every product to a CSV file: edit it in Excel and import it back" @onclick="ExportCsvAsync">⬇ Export CSV</button>
                     <button class="top-save" title="Bring products, packs, barcodes and stock across from the previous POS" @onclick="OpenLegacy">From old POS</button>
+                    <button class="top-save" title="Send every product picture on this till to the website (it skips ones it already has)" disabled="@SendingPictures" @onclick="SendAllPicturesAsync">🖼 @(SendingPictures ? "Sending…" : "Send pictures to website")</button>
                     <button class="add-btn" @onclick="StartNew">+ New Product</button>
                 </div>
             }
@@ -693,8 +695,39 @@ else
         else
             await ProductService.UpdateAsync(Editing);
 
+        // A picture on this till goes to the website too (in the background, so saving stays quick).
+        var saved = Editing;
         Editing = null;
         await LoadAsync();
+        if (ProductPictureUploader.LocalFile(saved) is not null)
+        {
+            var result = await Pictures.SendAsync(saved);
+            if (result.Message.Length > 0)
+                (CsvMessage, CsvMessageIsError, ExportedTo) = ($"{saved.Name}: {result.Message}", !result.Sent, null);
+        }
+    }
+
+    // ---- Pictures to the website ----
+
+    private bool SendingPictures;
+
+    private async Task SendAllPicturesAsync()
+    {
+        SendingPictures = true;
+        try
+        {
+            var (sent, failed, problem) = await Pictures.SendAllAsync(Products);
+            (CsvMessage, CsvMessageIsError, ExportedTo) = (sent, failed) switch
+            {
+                (0, 0) => ("No products have a picture on this till yet. Use Choose… in a product to add one.", false, null),
+                (_, 0) => ($"Sent {sent} picture(s). The website shows them within a few minutes (unless it has its own picture for that product).", false, null),
+                _ => ($"Sent {sent}, not sent {failed}: {problem}", true, null)
+            };
+        }
+        finally
+        {
+            SendingPictures = false;
+        }
     }
 
     // ---- CSV import / export ----

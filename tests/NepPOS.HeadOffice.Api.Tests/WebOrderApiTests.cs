@@ -1,3 +1,4 @@
+using NepPOS.Contracts.Catalog;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -69,6 +70,38 @@ public sealed class WebOrderApiTests : IDisposable
 
     private static async Task<WebOrderChanges> ChangesAsync(HttpClient website, long after = 0) =>
         (await website.GetFromJsonAsync<WebOrderChanges>($"/api/v1/orders/changes?after={after}", SyncJson.Options))!;
+
+    [Fact]
+    public async Task ProductPictures_FromARegister_ReachTheWebsite_OnlyWhenTheyChange()
+    {
+        var (_, register, website) = await BusinessAsync("Hamro Grocery");
+        var productId = Guid.NewGuid();
+        static ByteArrayContent Jpeg(params byte[] bytes)
+        {
+            var content = new ByteArrayContent(bytes);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+            return content;
+        }
+
+        Assert.True((await register.PutAsync($"/api/v1/catalog/products/{productId}/image", Jpeg(1, 2, 3))).IsSuccessStatusCode);
+        Assert.True((await register.PutAsync($"/api/v1/catalog/products/{productId}/image", Jpeg(1, 2, 3))).IsSuccessStatusCode); // same again
+
+        var first = (await website.GetFromJsonAsync<CatalogImageChanges>("/api/v1/catalog/images?after=0", SyncJson.Options))!;
+        var image = Assert.Single(first.Images);
+        Assert.Equal((productId, "image/jpeg"), (image.ProductId, image.ContentType));
+        Assert.Equal(new byte[] { 1, 2, 3 }, await website.GetByteArrayAsync($"/api/v1/catalog/products/{productId}/image"));
+
+        // A new picture: a new change after the last one; nothing new after it.
+        await register.PutAsync($"/api/v1/catalog/products/{productId}/image", Jpeg(4, 5));
+        var next = (await website.GetFromJsonAsync<CatalogImageChanges>($"/api/v1/catalog/images?after={first.Next}", SyncJson.Options))!;
+        Assert.NotEqual(image.Sha256, Assert.Single(next.Images).Sha256);
+        Assert.Empty((await website.GetFromJsonAsync<CatalogImageChanges>($"/api/v1/catalog/images?after={next.Next}", SyncJson.Options))!.Images);
+
+        // Not a picture: refused. A website key can't upload.
+        var text = new StringContent("hello");
+        Assert.Equal(System.Net.HttpStatusCode.UnsupportedMediaType, (await register.PutAsync($"/api/v1/catalog/products/{productId}/image", text)).StatusCode);
+        Assert.False((await website.PutAsync($"/api/v1/catalog/products/{productId}/image", Jpeg(9))).IsSuccessStatusCode);
+    }
 
     [Fact]
     public async Task WebsiteCategories_ReachTheRegisters_OnlyWhenTheyChange()
