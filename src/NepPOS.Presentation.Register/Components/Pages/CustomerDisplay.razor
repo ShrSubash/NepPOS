@@ -78,6 +78,11 @@
     }
     }
 
+    @if (State.Mode != CustomerDisplayState.DisplayMode.Selling)
+    {
+        <div class="cd-powered"><img src="images/neppos-logo.svg" alt="" /><span>Powered by</span><b>NepPOS</b></div>
+    }
+
     @if (State.ServerName is { } server && ShowingAd is null)
     {
         <div class="cd-served">
@@ -127,7 +132,7 @@
             if (!fresh.Select(a => a.Name).SequenceEqual(Ads.Select(a => a.Name)))
                 _ = InvokeAsync(() => { Ads = fresh; StateHasChanged(); });
         }
-        if (ShowingAd is { IsVideo: false } && DateTime.UtcNow - _adShownUtc >= TimeSpan.FromSeconds(Math.Clamp(Settings.AdSeconds, 3, 120)))
+        if (ShowingAd is { IsVideo: false } ad && DateTime.UtcNow - _adShownUtc >= TimeSpan.FromSeconds(ad.Seconds ?? Math.Clamp(Settings.AdSeconds, 3, 120)))
             _ = InvokeAsync(NextAd);
     }
 

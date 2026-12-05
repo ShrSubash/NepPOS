@@ -349,3 +349,6 @@
         padding: 0.25rem 0.6rem 1rem;
     }
 }
+
+/* The NepPOS logo picture fills the mark. */
+img.mg-logo { object-fit: contain; padding: 2px; background: #fff; }

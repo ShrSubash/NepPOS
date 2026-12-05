@@ -53,6 +53,7 @@ else
                     <label class="check"><input type="checkbox" @bind="Display.ShowAds" /> Play the ads while no one is being served</label>
                 }
                 <label>Seconds per picture (videos play to the end) <input type="number" min="3" max="120" @bind="Display.AdSeconds" /></label>
+                <span class="field-note">One picture longer or shorter? End its name with the seconds: <b>02-diwali-sale-20s.jpg</b> stays 20 seconds.</span>
                 <span class="field-note @(AdCount > 0 ? "ok" : "")">
                     @(AdCount == 0
                         ? "No ads yet. Put pictures (JPG, PNG) or videos (MP4) in the Ads folder; name them 01-…, 02-… for the order."
