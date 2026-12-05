@@ -149,6 +149,7 @@
 .cd-ad {
     position: absolute;
     inset: 0;
+    animation: cd-fade 0.8s ease-out;   /* each ad fades in */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -174,3 +175,30 @@
     font-weight: 600;
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
 }
+
+@keyframes cd-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* "Powered by NepPOS": small, bottom right, over the ads and the welcome screen (not during a sale). */
+.cd-powered {
+    position: absolute;
+    right: 2vw;
+    bottom: 2vh;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.5em 0.9em;
+    border-radius: 12px;
+    background: rgba(20, 22, 43, 0.72);
+    color: #fff;
+    font-size: 1.7vh;
+}
+
+    .cd-powered img { width: 3.6vh; height: 3.6vh; padding: 2px; border-radius: 6px; background: #fff; }
+    .cd-powered span { opacity: 0.75; }
+
+/* With the welcome bar under an ad, keep the badge above it. */
+.cd-ad-bar { padding-right: 18vw; }

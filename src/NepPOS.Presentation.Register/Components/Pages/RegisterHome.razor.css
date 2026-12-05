@@ -630,3 +630,6 @@
     background: #17734a;
     color: #fff;
 }
+
+/* The NepPOS logo picture fills the mark. */
+img.brand-dot { object-fit: contain; padding: 2px; background: #fff; }

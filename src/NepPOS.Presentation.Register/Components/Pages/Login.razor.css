@@ -134,3 +134,9 @@
     font-size: 0.85rem;
     color: #9aa0c8;
 }
+
+/* The NepPOS logo picture fills the mark. */
+img.brand-mark { object-fit: contain; padding: 0; background: none; }
+
+/* The full NepPOS logo (map of Nepal and the name) on a white tile. */
+.brand-logo { display: block; width: 220px; max-width: 70%; margin: 0 auto 0.5rem; padding: 10px 14px; border-radius: 16px; background: #fff; }
