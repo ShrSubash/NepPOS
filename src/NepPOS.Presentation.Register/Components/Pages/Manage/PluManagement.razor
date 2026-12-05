@@ -703,7 +703,11 @@ else
         {
             var result = await Pictures.SendAsync(saved);
             if (result.Message.Length > 0)
-                (CsvMessage, CsvMessageIsError, ExportedTo) = ($"{saved.Name}: {result.Message}", !result.Sent, null);
+            {
+                CsvMessage = $"{saved.Name}: {result.Message}";
+                CsvMessageIsError = !result.Sent;
+                ExportedTo = null;
+            }
         }
     }
 
@@ -717,11 +721,13 @@ else
         try
         {
             var (sent, failed, problem) = await Pictures.SendAllAsync(Products);
-            (CsvMessage, CsvMessageIsError, ExportedTo) = (sent, failed) switch
+            ExportedTo = null;
+            CsvMessageIsError = failed > 0;
+            CsvMessage = (sent, failed) switch
             {
-                (0, 0) => ("No products have a picture on this till yet. Use Choose… in a product to add one.", false, null),
-                (_, 0) => ($"Sent {sent} picture(s). The website shows them within a few minutes (unless it has its own picture for that product).", false, null),
-                _ => ($"Sent {sent}, not sent {failed}: {problem}", true, null)
+                (0, 0) => "No products have a picture on this till yet. Use Choose… in a product to add one.",
+                (_, 0) => $"Sent {sent} picture(s). The website shows them within a few minutes (unless it has its own picture for that product).",
+                _ => $"Sent {sent}, not sent {failed}: {problem}"
             };
         }
         finally
