@@ -40,3 +40,21 @@ public sealed record CatalogChanges(IReadOnlyList<CatalogProduct> Products, long
     public const int DefaultLimit = 500;
     public const int MaxLimit = 1000;
 }
+
+/// <summary>
+/// A product's picture as Head Office holds it (one per product per business, uploaded by a register with
+/// PUT /api/v1/catalog/products/{productId}/image). <paramref name="Sha256"/> changes when the picture does;
+/// <paramref name="ChangeNumber"/> orders the changes for GET /api/v1/catalog/images?after=N (website key).
+/// </summary>
+public sealed record CatalogImage(Guid ProductId, string Sha256, string ContentType, long ChangeNumber);
+
+/// <summary>Pictures changed after a change number, oldest first; download each from GET /api/v1/catalog/products/{productId}/image.</summary>
+public sealed record CatalogImageChanges(IReadOnlyList<CatalogImage> Images, long Next, bool More)
+{
+    public const int PageSize = 200;
+
+    /// <summary>The largest picture accepted (registers shrink photos before sending).</summary>
+    public const int MaxBytes = 3 * 1024 * 1024;
+
+    public static readonly IReadOnlyList<string> ContentTypes = new[] { "image/jpeg", "image/png", "image/webp", "image/gif" };
+}

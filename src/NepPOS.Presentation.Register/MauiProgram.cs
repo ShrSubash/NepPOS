@@ -156,6 +156,7 @@ public static class MauiProgram
         // and the background loop that sends the outbox and a heartbeat.
         builder.Services.AddSingleton<IHeadOfficeConnectionStore, JsonHeadOfficeConnectionStore>();
         builder.Services.AddSingleton<IHeadOfficeClient>(_ => new HeadOfficeClient(HeadOfficeClient.CreateDefaultHttpClient()));
+        builder.Services.AddSingleton<NepPOS.Presentation.Register.Services.ProductPictureUploader>();
         builder.Services.AddScoped<ISharedDataStore, NepPOS.Infrastructure.Database.Sync.SharedDataStore>();
         builder.Services.AddScoped<SyncService>();
         builder.Services.AddSingleton<SyncWorker>();

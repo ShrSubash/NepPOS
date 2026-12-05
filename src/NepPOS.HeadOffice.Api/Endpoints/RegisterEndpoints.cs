@@ -22,6 +22,7 @@ public static class RegisterEndpoints
         signedIn.MapPost("/heartbeat", HeartbeatAsync);
         signedIn.MapGet("/sync/shared", SharedAsync);
         signedIn.MapGet("/sync/stores", StoresAsync);
+        signedIn.MapProductImageUpload();
     }
 
     /// <summary>

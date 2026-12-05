@@ -224,6 +224,45 @@ namespace NepPOS.HeadOffice.Api.Data.Migrations
                     b.ToTable("PlatformUsers");
                 });
 
+            modelBuilder.Entity("NepPOS.HeadOffice.Api.Data.ProductImageRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UploadedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("ProductImages");
+                });
+
             modelBuilder.Entity("NepPOS.HeadOffice.Api.Data.ReceivedEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -813,6 +852,15 @@ namespace NepPOS.HeadOffice.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("LastEvent");
+                });
+
+            modelBuilder.Entity("NepPOS.HeadOffice.Api.Data.ProductImageRow", b =>
+                {
+                    b.HasOne("NepPOS.HeadOffice.Api.Data.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("NepPOS.HeadOffice.Api.Data.ReceivedEvent", b =>
