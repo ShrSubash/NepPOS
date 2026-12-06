@@ -61,6 +61,17 @@ public sealed class StaffService : IStaffService
         return StaffResult.Done($"{name} added. They can sign in with their PIN now.");
     }
 
+    public async Task<bool> NeedsFirstOwnerAsync(CancellationToken cancellationToken = default) =>
+        !await _db.Employees.AnyAsync(cancellationToken);
+
+    public async Task<StaffResult> CreateFirstOwnerAsync(string fullName, string pin, CancellationToken cancellationToken = default)
+    {
+        if (await _db.Employees.AnyAsync(cancellationToken))
+            return StaffResult.Refused("This till already has staff. Sign in with your PIN.");
+        // Acts as an owner only for this one step; AddAsync checks the name and PIN the usual way.
+        return await AddAsync(new StaffActor(0, EmployeeRole.Owner), new StaffProfile(fullName ?? "", EmployeeRole.Owner), pin, cancellationToken);
+    }
+
     public async Task<StaffResult> UpdateAsync(StaffActor actor, int employeeId, StaffProfile profile, bool isActive, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);

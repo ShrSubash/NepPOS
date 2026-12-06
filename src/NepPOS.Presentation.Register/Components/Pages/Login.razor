@@ -5,6 +5,7 @@
 @using NepPOS.Domain.Enums
 @using NepPOS.Presentation.Register.Services
 @inject IAuthenticationService AuthService
+@inject IStaffService StaffService
 @inject IJournal Journal
 @inject CurrentUserSession Session
 @inject NavigationManager Nav
@@ -16,6 +17,29 @@
             <p class="subtitle">Register Sign In</p>
         </div>
 
+        @if (NeedsOwner)
+        {
+            <div class="first-run">
+                <h2 style="margin: 0 0 6px; font-size: 20px;">Set up this till</h2>
+                <p style="margin: 0 0 14px; color: #6b7280;">Nobody can sign in yet. Create the owner: you can add staff afterwards in Manage → Staff &amp; PINs.</p>
+                <label style="display:block; margin-bottom:10px;">Your name
+                    <input @bind="OwnerName" maxlength="200" style="width:100%; padding:10px; font-size:16px;" />
+                </label>
+                <label style="display:block; margin-bottom:10px;">Choose a PIN (4–6 digits)
+                    <input @bind="OwnerPin" type="password" inputmode="numeric" maxlength="6" style="width:100%; padding:10px; font-size:16px;" />
+                </label>
+                <label style="display:block; margin-bottom:14px;">Type the PIN again
+                    <input @bind="OwnerPin2" type="password" inputmode="numeric" maxlength="6" style="width:100%; padding:10px; font-size:16px;" />
+                </label>
+                @if (!string.IsNullOrEmpty(ErrorMessage))
+                {
+                    <p class="error-message">@ErrorMessage</p>
+                }
+                <button class="pin-key pin-key-submit" style="width:100%;" disabled="@IsBusy" @onclick="CreateOwnerAsync">Create owner and sign in</button>
+            </div>
+        }
+        else
+        {
         <div class="method-tabs">
             <button class="method-tab @(SelectedMethod == AuthenticationMethod.Pin ? "active" : "")"
                     @onclick="() => SelectedMethod = AuthenticationMethod.Pin">
@@ -48,6 +72,7 @@
                 <button class="pin-key pin-key-submit" @onclick="SubmitPin" disabled="@(IsBusy || EnteredPin.Length == 0)">↵ Enter</button>
             </div>
         }
+        }
     </div>
 </div>
 
@@ -58,6 +83,41 @@
     private bool IsBusy;
 
     private const int MaxPinLength = 6;
+
+    // A new till (installed, never set up) has no staff: ask for the owner instead of a PIN nobody has.
+    private bool NeedsOwner;
+    private string OwnerName = "";
+    private string OwnerPin = "";
+    private string OwnerPin2 = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        NeedsOwner = await StaffService.NeedsFirstOwnerAsync();
+    }
+
+    private async Task CreateOwnerAsync()
+    {
+        if (IsBusy) return;
+        ErrorMessage = null;
+        if (OwnerPin != OwnerPin2)
+        {
+            ErrorMessage = "The two PINs don't match.";
+            return;
+        }
+        IsBusy = true;
+        var result = await StaffService.CreateFirstOwnerAsync(OwnerName, OwnerPin);
+        if (!result.Succeeded)
+        {
+            ErrorMessage = result.Message;
+            IsBusy = false;
+            NeedsOwner = await StaffService.NeedsFirstOwnerAsync();
+            return;
+        }
+        EnteredPin = OwnerPin;
+        IsBusy = false;
+        NeedsOwner = false;
+        await TryAuthenticateAsync();
+    }
 
     private void AppendDigit(string digit)
     {
