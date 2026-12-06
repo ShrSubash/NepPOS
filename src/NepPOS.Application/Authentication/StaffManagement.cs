@@ -45,6 +45,12 @@ public interface IStaffService
     Task<StaffResult> UpdateAsync(StaffActor actor, int employeeId, StaffProfile profile, bool isActive, CancellationToken cancellationToken = default);
 
     Task<StaffResult> SetPinAsync(StaffActor actor, int employeeId, string pin, CancellationToken cancellationToken = default);
+
+    /// <summary>True on a new till: nobody can sign in yet, so the sign-in screen asks for the owner.</summary>
+    Task<bool> NeedsFirstOwnerAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Creates the first owner on a new till. Refused once anyone exists (so it can't be used to get in later).</summary>
+    Task<StaffResult> CreateFirstOwnerAsync(string fullName, string pin, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

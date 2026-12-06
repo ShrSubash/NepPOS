@@ -43,6 +43,28 @@ public sealed class StaffServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_till_with_nobody_creates_its_owner_once()
+    {
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<WorkforceDbContext>().UseSqlite(connection).Options;
+        await using (var create = new WorkforceDbContext(options))
+            create.Database.EnsureCreated();
+
+        await using var db = new WorkforceDbContext(options);
+        var staff = new StaffService(db, NullLogger<StaffService>.Instance);
+
+        Assert.True(await staff.NeedsFirstOwnerAsync());
+        Assert.False((await staff.CreateFirstOwnerAsync("Ram", "123456")).Succeeded);   // starting PIN refused
+        Assert.True((await staff.CreateFirstOwnerAsync("Ram Shrestha", "2580")).Succeeded);
+        Assert.False(await staff.NeedsFirstOwnerAsync());
+        Assert.False((await staff.CreateFirstOwnerAsync("Someone else", "3691")).Succeeded);   // only the first
+
+        var owner = Assert.Single(await staff.ListAsync());
+        Assert.Equal(EmployeeRole.Owner, owner.Role);
+    }
+
+    [Fact]
     public async Task New_register_flags_both_starting_pins()
     {
         var (staff, db) = Service();
