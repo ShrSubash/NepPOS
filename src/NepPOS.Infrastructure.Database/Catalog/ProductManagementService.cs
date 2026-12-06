@@ -97,6 +97,21 @@ public sealed class ProductManagementService : IProductManagementService
         return products.Count;
     }
 
+    public async Task<int> ActivateManyAsync(IReadOnlyCollection<int> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var products = await _dbContext.Products.Where(p => ids.Contains(p.Id) && !p.IsActive).ToListAsync();
+        foreach (var product in products)
+        {
+            product.IsActive = true;
+            if (product.SyncId == Guid.Empty)
+                product.SyncId = Guid.NewGuid();
+            await AddChangedEventAsync(product);
+        }
+        await _dbContext.SaveChangesAsync();
+        return products.Count;
+    }
+
     public async Task<int> SetCategoryAsync(IReadOnlyCollection<int> ids, string category)
     {
         ArgumentNullException.ThrowIfNull(ids);

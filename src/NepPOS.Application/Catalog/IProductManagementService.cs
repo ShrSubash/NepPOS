@@ -19,6 +19,9 @@ public interface IProductManagementService
     /// <summary>Deactivates several products at once (each sends its change to Head Office). Returns how many changed.</summary>
     Task<int> DeactivateManyAsync(IReadOnlyCollection<int> ids);
 
+    /// <summary>Puts deactivated products back on sale (each sends its change to Head Office). Returns how many changed.</summary>
+    Task<int> ActivateManyAsync(IReadOnlyCollection<int> ids);
+
     /// <summary>Moves several products to another department (e.g. "Department 100" → "Noodles"). Returns how many changed.</summary>
     Task<int> SetCategoryAsync(IReadOnlyCollection<int> ids, string category);
 

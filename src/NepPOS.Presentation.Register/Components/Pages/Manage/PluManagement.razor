@@ -89,7 +89,14 @@ else
                 else
                 {
                     <button @onclick='() => BulkConfirm = "move"'>Change department…</button>
-                    <button @onclick="DeactivateSelectedAsync">Deactivate</button>
+                    @if (Products.Any(p => Selected.Contains(p.Id) && !p.IsActive))
+                    {
+                        <button @onclick="ActivateSelectedAsync">Activate</button>
+                    }
+                    @if (Products.Any(p => Selected.Contains(p.Id) && p.IsActive))
+                    {
+                        <button @onclick="DeactivateSelectedAsync">Deactivate</button>
+                    }
                     <button class="danger-outline" @onclick='() => BulkConfirm = "delete"'>Delete…</button>
                     <button @onclick="() => Selected.Clear()">Clear selection</button>
                 }
@@ -132,6 +139,10 @@ else
                                 @if (CanDeactivate && p.IsActive)
                                 {
                                     <button @onclick="() => Deactivate(p)">Deactivate</button>
+                                }
+                                else if (CanDeactivate)
+                                {
+                                    <button @onclick="() => Activate(p)">Activate</button>
                                 }
                             </td>
                         </tr>
@@ -551,6 +562,14 @@ else
         await LoadAsync();
     }
 
+    private async Task ActivateSelectedAsync()
+    {
+        var count = await ProductService.ActivateManyAsync(Selected.ToList());
+        ShowCsv($"Activated {count} product{(count == 1 ? "" : "s")}: back on sale.", error: false);
+        Selected.Clear();
+        await LoadAsync();
+    }
+
     private async Task MoveSelectedAsync()
     {
         try
@@ -932,6 +951,13 @@ else
     private async Task Deactivate(Product p)
     {
         await ProductService.DeactivateAsync(p.Id);
+        await LoadAsync();
+    }
+
+    private async Task Activate(Product p)
+    {
+        await ProductService.ActivateManyAsync(new[] { p.Id });
+        ShowCsv($"{p.Name} is back on sale.", error: false);
         await LoadAsync();
     }
 
