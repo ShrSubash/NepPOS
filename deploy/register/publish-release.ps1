@@ -31,7 +31,9 @@ dotnet publish src\NepPOS.Presentation.Register\NepPOS.Presentation.Register.csp
 if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 
 Write-Host "== Installer and update package"
-vpk pack --packId NepPOS.Register --packVersion $Version --packDir publish\register --mainExe NepPOS.Presentation.Register.exe --outputDir releases
+# --framework webview2: the installer installs Microsoft Edge WebView2 (the till's screens run in it) when a PC
+# doesn't have it, e.g. an older Windows 10. Windows may ask for admin approval for that one step.
+vpk pack --packId NepPOS.Register --packVersion $Version --packDir publish\register --mainExe NepPOS.Presentation.Register.exe --framework webview2 --outputDir releases
 if ($LASTEXITCODE -ne 0) { throw "vpk pack failed." }
 
 Write-Host "== Upload to $UpdateUrl"

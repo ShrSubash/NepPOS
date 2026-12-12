@@ -16,17 +16,55 @@ public partial class App : MauiWinUIApplication
 	/// </summary>
 	public App()
 	{
-		// Installer/updater hooks first (install, uninstall, apply a downloaded update). Quits straight away
-		// when Velopack started the app only to run a hook; otherwise does nothing and NepPOS opens as usual.
-		Velopack.VelopackApp.Build().Run();
+		// Before anything else: a crash from here on is written to Logs\startup.log (the main log starts later).
+		StartupLog.Starting();
+		AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+			StartupLog.Write($"UNHANDLED: {e.ExceptionObject}");
 
-		this.InitializeComponent();
+		try
+		{
+			// Installer/updater hooks first (install, uninstall, apply a downloaded update). Quits straight away
+			// when Velopack started the app only to run a hook; otherwise does nothing and NepPOS opens as usual.
+			Velopack.VelopackApp.Build().Run();
+		}
+		catch (Exception ex)
+		{
+			// The updater hooks failing must not stop the till opening.
+			StartupLog.Write($"Velopack hooks failed: {ex}");
+		}
+
+		try
+		{
+			this.InitializeComponent();
+		}
+		catch (Exception ex)
+		{
+			StartupLog.Failed("loading the window", ex);
+			throw;
+		}
 
 		// Crashes inside the UI layer don't reach AppDomain.UnhandledException — log them here.
 		this.UnhandledException += (_, e) =>
+		{
+			StartupLog.Write($"UNHANDLED UI: {e.Exception}");
 			Serilog.Log.Fatal(e.Exception, "Unhandled UI exception: {Message}", e.Message);
+		};
 	}
 
-	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+	protected override MauiApp CreateMauiApp()
+	{
+		try
+		{
+			var app = MauiProgram.CreateMauiApp();
+			StartupLog.Write("Started");
+			return app;
+		}
+		catch (Exception ex)
+		{
+			// Database, settings or services failed to start: say so instead of closing silently.
+			StartupLog.Failed("starting the till", ex);
+			throw;
+		}
+	}
 }
 
