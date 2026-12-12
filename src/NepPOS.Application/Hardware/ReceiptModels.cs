@@ -119,6 +119,9 @@ public sealed record RegisterSettings
 
     /// <summary>Delivery and pickup labels for website orders (Manage → Receipt &amp; Printer).</summary>
     public LabelPrinterSettings LabelPrinter { get; init; } = new();
+
+    /// <summary>Quote and invoice settings: how to pay, footers, how long quotes stand.</summary>
+    public NepPOS.Application.Billing.BillingSettings Billing { get; init; } = new();
 }
 
 /// <summary>A second screen that faces the customer: what they're buying, the total and their change.</summary>

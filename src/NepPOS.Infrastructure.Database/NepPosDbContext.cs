@@ -42,6 +42,9 @@ public sealed class NepPosDbContext : DbContext
     public DbSet<WebOrderLine> WebOrderLines => Set<WebOrderLine>();
     public DbSet<StockTransfer> StockTransfers => Set<StockTransfer>();
     public DbSet<StockTransferLine> StockTransferLines => Set<StockTransferLine>();
+    public DbSet<BillingDocument> BillingDocuments => Set<BillingDocument>();
+    public DbSet<BillingLine> BillingLines => Set<BillingLine>();
+    public DbSet<BillingPayment> BillingPayments => Set<BillingPayment>();
 
     public NepPosDbContext(DbContextOptions<NepPosDbContext> options) : base(options)
     {
@@ -255,6 +258,51 @@ public sealed class NepPosDbContext : DbContext
             entity.Ignore(o => o.Total);
             entity.HasOne<Supplier>().WithMany().HasForeignKey(o => o.SupplierId).OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Quotes and invoices (Manage → Quotes & invoices). Totals are worked out from the lines, not stored.
+        modelBuilder.Entity<BillingDocument>(entity =>
+        {
+            entity.Property(d => d.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(d => d.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(d => d.Number).IsRequired().HasMaxLength(20);
+            entity.HasIndex(d => d.Number).IsUnique();
+            entity.Property(d => d.CustomerName).IsRequired().HasMaxLength(200);
+            entity.Property(d => d.CustomerEmail).HasMaxLength(200);
+            entity.Property(d => d.CustomerAddress).HasMaxLength(300);
+            entity.Property(d => d.Reference).HasMaxLength(100);
+            entity.Property(d => d.Note).HasMaxLength(2000);
+            entity.Property(d => d.AmountPaid).HasPrecision(18, 2);
+            entity.Property(d => d.EmployeeName).HasMaxLength(200);
+            entity.Property(d => d.VoidReason).HasMaxLength(300);
+            entity.Property(d => d.CreatedUtc).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+            entity.Property(d => d.SentUtc).HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
+            entity.Property(d => d.LastReminderUtc).HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
+            entity.Ignore(d => d.Total);
+            entity.Ignore(d => d.Gst);
+            entity.Ignore(d => d.Outstanding);
+            entity.HasOne<Customer>().WithMany().HasForeignKey(d => d.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(d => d.Lines).WithOne().HasForeignKey(l => l.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(d => d.Payments).WithOne().HasForeignKey(p => p.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(d => new { d.Kind, d.Status });
+        });
+
+        modelBuilder.Entity<BillingLine>(entity =>
+        {
+            entity.Property(l => l.Description).IsRequired().HasMaxLength(300);
+            entity.Property(l => l.Quantity).HasPrecision(18, 3);
+            entity.Property(l => l.UnitPrice).HasPrecision(18, 2);
+            entity.Property(l => l.GstRate).HasPrecision(6, 4);
+            entity.Ignore(l => l.LineTotal);
+            entity.Ignore(l => l.Gst);
+        });
+
+        modelBuilder.Entity<BillingPayment>(entity =>
+        {
+            entity.Property(p => p.Amount).HasPrecision(18, 2);
+            entity.Property(p => p.Method).IsRequired().HasMaxLength(50);
+            entity.Property(p => p.EmployeeName).HasMaxLength(200);
+            entity.Property(p => p.CreatedUtc).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         });
 
         modelBuilder.Entity<PurchaseOrderLine>(entity =>

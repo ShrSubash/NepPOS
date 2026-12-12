@@ -40,6 +40,7 @@ public static class ManageNav
         {
             new ManageItem("Customers", "Customers and accounts, shared by all your stores", "manage/customers", "users"),
             new ManageItem("Debtors", "Who owes you, and how overdue", "manage/debtors", "receipt"),
+            new ManageItem("Quotes & invoices", "Quote a job, invoice it, track payments", "manage/billing", "receipt"),
         }),
         new ManageSection("Staff", new[]
         {
