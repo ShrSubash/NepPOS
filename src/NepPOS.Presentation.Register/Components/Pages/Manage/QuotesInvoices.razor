@@ -1,0 +1,771 @@
+@page "/manage/billing"
+@layout ManageLayout
+@using NepPOS.Application.Billing
+@using NepPOS.Application.Catalog
+@using NepPOS.Application.Customers
+@using NepPOS.Application.Email
+@using NepPOS.Application.Hardware
+@using NepPOS.Application.Reports
+@using NepPOS.Domain.Entities
+@using NepPOS.Domain.Enums
+@using NepPOS.Presentation.Register.Services
+@inject IBillingService Billing
+@inject ICustomerService Customers
+@inject IProductManagementService Products
+@inject IRegisterSettingsStore SettingsStore
+@inject IEmailOutbox EmailOutbox
+@inject IEmailSettingsStore EmailSettingsStore
+@inject IReportFileStore Files
+@inject CurrentUserSession Session
+@inject NavigationManager Nav
+
+@if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager)
+{
+    <div class="settings-denied">
+        <p>Manager access required.</p>
+        <button @onclick='() => Nav.NavigateTo("/register")'>Back to Register</button>
+    </div>
+}
+else
+{
+    <div class="settings-shell">
+        <div class="settings-topbar">
+            <span class="brand-text">Quotes &amp; invoices</span>
+            <div class="bl-tabs">
+                <button class="chip @(Kind == BillingKind.Quote ? "on" : "")" @onclick="() => SwitchAsync(BillingKind.Quote)">Quotes</button>
+                <button class="chip @(Kind == BillingKind.Invoice ? "on" : "")" @onclick="() => SwitchAsync(BillingKind.Invoice)">Invoices</button>
+            </div>
+            <button class="chip" @onclick="OpenSettings">Settings</button>
+            <button class="save-btn" @onclick="NewDocument">+ New @(Kind == BillingKind.Quote ? "quote" : "invoice")</button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Message))
+        {
+            <div class="msg @(IsError ? "error" : "")">@Message</div>
+        }
+
+        <div class="settings-body cu-body">
+            <section class="card @(Edit is null && Settings is null ? "wide" : "")">
+                <h2>@(Kind == BillingKind.Quote ? "Quotes" : "Invoices") <span class="hint">@List.Count shown</span></h2>
+                <div class="bl-filter">
+                    <select value="@Filter" @onchange="FilterChanged">
+                        <option value="@BillingFilter.Open">Open</option>
+                        @if (Kind == BillingKind.Invoice)
+                        {
+                            <option value="@BillingFilter.Overdue">Overdue</option>
+                        }
+                        <option value="@BillingFilter.All">All</option>
+                    </select>
+                    <form class="pt-row" style="flex:1" @onsubmit="LoadAsync">
+                        <input @bind="Search" placeholder="Number, customer or reference" autocomplete="off" />
+                        <button class="chip small" type="submit">Find</button>
+                    </form>
+                </div>
+                @if (Kind == BillingKind.Invoice && OverdueTotal > 0)
+                {
+                    <p class="field-note bad">Overdue: <strong>@OverdueTotal.ToString("C")</strong> on @OverdueCount @(OverdueCount == 1 ? "invoice" : "invoices").
+                        <button class="chip small" @onclick="ShowOverdueAsync">Show them</button></p>
+                }
+                @if (List.Count == 0)
+                {
+                    <p class="field-note">@(Kind == BillingKind.Quote
+                        ? "No quotes here. \"+ New quote\" to price up a job or a large order for a customer."
+                        : "No invoices here. \"+ New invoice\", or turn an accepted quote into one.")</p>
+                }
+                else
+                {
+                    <table class="gc-table">
+                        <thead><tr><th>Number</th><th>Customer</th><th class="num">Total</th><th>@(Kind == BillingKind.Quote ? "Valid until" : "Due")</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var d in List)
+                            {
+                                var status = d.StatusText(Today);
+                                <tr class="@(Edit?.Id == d.Id ? "on" : "")" @onclick="() => OpenAsync(d.Id)">
+                                    <td><strong>@d.Number</strong><div class="sub">@d.IssueDate.ToString("d MMM yyyy")</div></td>
+                                    <td>
+                                        @d.CustomerName
+                                        @if (!string.IsNullOrEmpty(d.Reference)) { <div class="sub">@d.Reference</div> }
+                                    </td>
+                                    <td class="num">
+                                        @d.Total.ToString("C")
+                                        @if (d.Outstanding > 0 && d.AmountPaid > 0) { <div class="sub">@d.Outstanding.ToString("C") owing</div> }
+                                    </td>
+                                    <td>@d.DueDate.ToString("d MMM")</td>
+                                    <td><span class="bl-status @status">@status</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+
+            @if (Settings is not null)
+            {
+                <section class="card">
+                    <h2>Settings</h2>
+                    <label>How customers pay (printed on invoices)
+                        <textarea @bind="SettingsPayment" placeholder="Bank transfer: BSB 062-000  Account 1234 5678  Name: Hamro Grocery"></textarea>
+                    </label>
+                    <label>Invoice footer<input @bind="SettingsInvoiceFooter" placeholder="Thank you for your business" /></label>
+                    <label>Quote footer<input @bind="SettingsQuoteFooter" placeholder="Prices include GST. Quote valid for 30 days." /></label>
+                    <label>Quotes stand for (days)<input type="number" min="1" max="365" @bind="SettingsQuoteDays" /></label>
+                    <p class="field-note">Your business name, address, phone and ABN come from Receipt &amp; printer. Invoices are due by each customer's payment terms (Customers).</p>
+                    <div class="test-row">
+                        <button class="save-btn" @onclick="SaveSettings">Save</button>
+                        <button class="chip" @onclick="() => Settings = null">Close</button>
+                    </div>
+                </section>
+            }
+
+            @if (Edit is not null)
+            {
+                <section class="card wide">
+                    <h2>@(Edit.Id == 0 ? $"New {Word}" : Edit.Number)
+                        @if (Edit.Id != 0)
+                        {
+                            var status = Edit.StatusText(Today);
+                            <span class="bl-status @status">@status</span>
+                        }
+                    </h2>
+
+                    @* ---- customer ---- *@
+                    @if (Editable)
+                    {
+                        <label>Customer
+                            @if (Edit.CustomerId == Guid.Empty)
+                            {
+                                <form class="pt-row" @onsubmit="FindCustomersAsync">
+                                    <input @bind="CustomerTerm" placeholder="Name, phone, email or company" autocomplete="off" />
+                                    <button class="chip small" type="submit">Find</button>
+                                </form>
+                                <div class="bl-cust">
+                                    @foreach (var c in FoundCustomers)
+                                    {
+                                        <button class="ws-pick" @onclick="() => PickCustomer(c)">
+                                            <strong>@c.Name</strong>
+                                            <span>@string.Join(" · ", new[] { c.Company, c.Phone, c.Email }.Where(x => !string.IsNullOrWhiteSpace(x)))</span>
+                                        </button>
+                                    }
+                                    @if (CustomerSearched && FoundCustomers.Count == 0)
+                                    {
+                                        <span class="field-note">No match. Add them in Manage → Customers first.</span>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="pt-row"><strong>@Edit.CustomerName</strong><button class="chip small" @onclick="ClearCustomer">Change</button></div>
+                            }
+                        </label>
+                        <div class="cu-grid">
+                            <label>Email it to<input @bind="Edit.CustomerEmail" placeholder="customer@example.com" /></label>
+                            <label>Their reference (order or job no.)<input @bind="Edit.Reference" /></label>
+                            <label>Address<input @bind="Edit.CustomerAddress" /></label>
+                            <span></span>
+                            <label>@(Kind == BillingKind.Quote ? "Quote date" : "Invoice date")<input type="date" value="@Edit.IssueDate.ToString("yyyy-MM-dd")" @onchange="IssueDateChanged" /></label>
+                            <label>@(Kind == BillingKind.Quote ? "Valid until" : "Due date")<input type="date" value="@Edit.DueDate.ToString("yyyy-MM-dd")" @onchange="DueDateChanged" /></label>
+                        </div>
+                    }
+                    else
+                    {
+                        <p><strong>@Edit.CustomerName</strong>
+                            @if (!string.IsNullOrEmpty(Edit.CustomerEmail)) { <span class="sub"> · @Edit.CustomerEmail</span> }
+                            @if (!string.IsNullOrEmpty(Edit.Reference)) { <span class="sub"> · ref @Edit.Reference</span> }
+                        </p>
+                        <p class="sub">@Edit.IssueDate.ToString("d MMM yyyy") · @(Kind == BillingKind.Quote ? "valid until" : "due") @Edit.DueDate.ToString("d MMM yyyy")</p>
+                    }
+
+                    @* ---- lines ---- *@
+                    @if (Editable)
+                    {
+                        <div class="pt-row">
+                            <form class="pt-row" style="flex:1" @onsubmit="FindProducts">
+                                <input @bind="ProductTerm" placeholder="Scan or find a product" autocomplete="off" />
+                                <button class="chip small" type="submit">Find</button>
+                            </form>
+                            <button class="chip small" @onclick="AddBlankLine">+ Typed line (labour, delivery…)</button>
+                        </div>
+                        @foreach (var p in FoundProducts)
+                        {
+                            <button class="chip small" @onclick="() => AddProduct(p)">+ @p.Name · @p.Price.ToString("C")</button>
+                        }
+                    }
+                    @if (Edit.Lines.Count > 0)
+                    {
+                        <table class="gc-table bl-lines">
+                            <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Price (inc GST)</th><th>GST</th><th class="num">Amount</th>@if (Editable) { <th></th> }</tr></thead>
+                            <tbody>
+                                @foreach (var l in Edit.Lines)
+                                {
+                                    <tr>
+                                        @if (Editable)
+                                        {
+                                            <td><input class="desc" @bind="l.Description" /></td>
+                                            <td class="num"><input class="st-qty" type="number" min="0" step="any" @bind="l.Quantity" /></td>
+                                            <td class="num"><input class="st-qty" type="number" min="0" step="0.01" @bind="l.UnitPrice" /></td>
+                                            <td><input type="checkbox" checked="@(l.GstRate > 0)" @onchange="e => l.GstRate = e.Value is true ? 0.10m : 0m" /></td>
+                                        }
+                                        else
+                                        {
+                                            <td>@l.Description</td>
+                                            <td class="num">@l.Quantity.ToString("0.###")</td>
+                                            <td class="num">@l.UnitPrice.ToString("C")</td>
+                                            <td>@(l.GstRate > 0 ? "10%" : "Free")</td>
+                                        }
+                                        <td class="num">@l.LineTotal.ToString("C")</td>
+                                        @if (Editable)
+                                        {
+                                            <td><button class="chip small danger" @onclick="() => Edit.Lines.Remove(l)">✕</button></td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <div class="gc-totals">
+                            <span>GST included: @Edit.Gst.ToString("C")</span>
+                            <span class="bl-total">Total <strong>@Edit.Total.ToString("C")</strong></span>
+                            @if (Edit.AmountPaid > 0)
+                            {
+                                <span>Paid @Edit.AmountPaid.ToString("C")</span>
+                                <span class="bl-total">Owing <strong>@Edit.Outstanding.ToString("C")</strong></span>
+                            }
+                        </div>
+                    }
+
+                    @if (Editable)
+                    {
+                        <label>Notes (printed under the lines)<textarea @bind="Edit.Note" placeholder="What's included, delivery, conditions"></textarea></label>
+                    }
+                    else if (!string.IsNullOrEmpty(Edit.Note))
+                    {
+                        <p class="field-note">@Edit.Note</p>
+                    }
+
+                    @* ---- payments ---- *@
+                    @if (Edit.Payments.Count > 0)
+                    {
+                        <h3>Payments</h3>
+                        <table class="gc-table">
+                            <tbody>
+                                @foreach (var p in Edit.Payments)
+                                {
+                                    <tr><td>@p.PaidOn.ToString("d MMM yyyy")</td><td>@p.Method</td><td class="num">@p.Amount.ToString("C")</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    @if (Edit.Kind == BillingKind.Invoice && Edit.Status == BillingStatus.Sent)
+                    {
+                        <h3>Record a payment</h3>
+                        <div class="bl-pay">
+                            <label>Amount<input type="number" min="0" step="0.01" @bind="PayAmount" /></label>
+                            <label>How
+                                <select @bind="PayMethod">
+                                    @foreach (var m in BillingPaymentMethods.All)
+                                    {
+                                        <option value="@m">@m</option>
+                                    }
+                                </select>
+                            </label>
+                            <label>Paid on<input type="date" @bind="PayDate" /></label>
+                            <button class="save-btn" @onclick="RecordPaymentAsync">Record</button>
+                        </div>
+                        <p class="field-note">"Paid at the till" = they paid with Payment on account at the register: it only marks this invoice paid (the till already took it off their account).</p>
+                    }
+                    @if (Edit.Status == BillingStatus.Void && !string.IsNullOrEmpty(Edit.VoidReason))
+                    {
+                        <p class="field-note bad">Void: @Edit.VoidReason</p>
+                    }
+
+                    @if (VoidAsking)
+                    {
+                        <div class="pt-row">
+                            <input @bind="VoidReason" placeholder="Why is it void? (e.g. wrong customer)" />
+                            <button class="chip danger" @onclick="VoidAsync">Void invoice</button>
+                            <button class="chip" @onclick="() => VoidAsking = false">Back</button>
+                        </div>
+                    }
+
+                    @* ---- actions ---- *@
+                    <div class="test-row">
+                        @if (Editable)
+                        {
+                            <button class="chip" @onclick="SaveAsync">Save draft</button>
+                            <button class="save-btn" @onclick="SendAsync">@SendLabel</button>
+                        }
+                        else if (Edit.Status == BillingStatus.Sent)
+                        {
+                            <button class="chip" @onclick="EmailAsync">Email again</button>
+                        }
+                        @if (Edit.Id != 0)
+                        {
+                            <button class="chip" @onclick="PdfAsync">PDF / print</button>
+                        }
+                        @if (Edit.Kind == BillingKind.Invoice && Edit.IsOverdue(Today))
+                        {
+                            <button class="chip" @onclick="RemindAsync">Send reminder @(Edit.LastReminderUtc is { } r ? $"(last {r.ToLocalTime():d MMM})" : "")</button>
+                        }
+                        @if (Edit.Kind == BillingKind.Quote && Edit.Status is BillingStatus.Sent or BillingStatus.Draft or BillingStatus.Declined && Edit.Id != 0)
+                        {
+                            <button class="chip" @onclick="() => OutcomeAsync(true)">Accepted</button>
+                        }
+                        @if (Edit.Kind == BillingKind.Quote && Edit.Status is BillingStatus.Sent or BillingStatus.Draft && Edit.Id != 0)
+                        {
+                            <button class="chip" @onclick="() => OutcomeAsync(false)">Declined</button>
+                        }
+                        @if (Edit.Kind == BillingKind.Quote && Edit.Status is BillingStatus.Accepted or BillingStatus.Sent && Edit.Id != 0)
+                        {
+                            <button class="save-btn" @onclick="InvoiceQuoteAsync">Turn into invoice</button>
+                        }
+                        @if (Edit.Kind == BillingKind.Invoice && Edit.Status == BillingStatus.Sent && Edit.AmountPaid == 0 && !VoidAsking)
+                        {
+                            <button class="chip danger" @onclick="() => VoidAsking = true">Void…</button>
+                        }
+                        @if (Edit.Id != 0 && Edit.Status == BillingStatus.Draft)
+                        {
+                            <button class="chip danger" @onclick="DeleteAsync">Delete draft</button>
+                        }
+                        @if (Edit.LinkedId is int linked)
+                        {
+                            <button class="chip" @onclick="() => OpenLinkedAsync(linked)">@(Edit.Kind == BillingKind.Quote ? "Open its invoice" : "Open the quote")</button>
+                        }
+                        <button class="chip" @onclick="() => Edit = null">Close</button>
+                    </div>
+                </section>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private BillingKind Kind = BillingKind.Invoice;
+    private BillingFilter Filter = BillingFilter.Open;
+    private string? Search;
+    private List<BillingDocument> List = new();
+    private decimal OverdueTotal;
+    private int OverdueCount;
+
+    private BillingDocument? Edit;
+    private string? Message;
+    private bool IsError;
+
+    private string? CustomerTerm;
+    private bool CustomerSearched;
+    private List<Customer> FoundCustomers = new();
+    private int CustomerTerms = 30;
+
+    private List<Product> AllProducts = new();
+    private string? ProductTerm;
+    private List<Product> FoundProducts = new();
+
+    private decimal PayAmount;
+    private string PayMethod = BillingPaymentMethods.All[0];
+    private DateOnly PayDate = DateOnly.FromDateTime(DateTime.Now);
+
+    private bool VoidAsking;
+    private string? VoidReason;
+
+    private object? Settings;
+    private string? SettingsPayment, SettingsInvoiceFooter, SettingsQuoteFooter;
+    private int SettingsQuoteDays = 30;
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+    private string Word => Kind == BillingKind.Quote ? "quote" : "invoice";
+    private string? EmployeeName => Session.Employee?.FullName;
+
+    /// <summary>Drafts; quotes also after sending (until the customer answers). A sent invoice is fixed: void it instead.</summary>
+    private bool Editable => Edit is not null && (Edit.Status == BillingStatus.Draft || Edit.Kind == BillingKind.Quote && Edit.Status == BillingStatus.Sent);
+
+    private string SendLabel => Edit is null ? "" : Edit.Kind == BillingKind.Invoice
+        ? (Edit.Status == BillingStatus.Draft ? "Issue and email" : "Save and email")
+        : (Edit.Status == BillingStatus.Draft ? "Send quote" : "Save and email again");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager)
+            return;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        List = (await Billing.ListAsync(Kind, Filter, Search)).ToList();
+        if (Kind == BillingKind.Invoice)
+        {
+            var overdue = await Billing.ListAsync(BillingKind.Invoice, BillingFilter.Overdue);
+            OverdueTotal = overdue.Sum(d => d.Outstanding);
+            OverdueCount = overdue.Count;
+        }
+        else
+        {
+            OverdueTotal = 0;
+            OverdueCount = 0;
+        }
+    }
+
+    private async Task SwitchAsync(BillingKind kind)
+    {
+        Kind = kind;
+        Filter = BillingFilter.Open;
+        Edit = null;
+        await LoadAsync();
+    }
+
+    private async Task FilterChanged(ChangeEventArgs e)
+    {
+        Filter = Enum.TryParse<BillingFilter>(e.Value?.ToString(), out var f) ? f : BillingFilter.Open;
+        await LoadAsync();
+    }
+
+    private async Task ShowOverdueAsync()
+    {
+        Filter = BillingFilter.Overdue;
+        await LoadAsync();
+    }
+
+    private void Show(string message, bool error = false)
+    {
+        Message = message;
+        IsError = error;
+    }
+
+    // ---- open / new ----
+
+    private void NewDocument()
+    {
+        Settings = null;
+        var settings = SettingsStore.Load().Billing;
+        Edit = new BillingDocument
+        {
+            Kind = Kind,
+            IssueDate = Today,
+            DueDate = Kind == BillingKind.Quote ? BillingRules.QuoteValidUntil(Today, settings.QuoteValidDays) : BillingRules.InvoiceDue(Today, 30)
+        };
+        CustomerTerm = null;
+        FoundCustomers.Clear();
+        CustomerSearched = false;
+        Message = null;
+    }
+
+    private async Task OpenAsync(int id)
+    {
+        Settings = null;
+        VoidAsking = false;
+        Edit = await Billing.GetAsync(id);
+        if (Edit is not null)
+        {
+            PayAmount = Edit.Outstanding;
+            PayDate = Today;
+            if (Edit.CustomerId != Guid.Empty && await Customers.GetAsync(Edit.CustomerId) is { } c)
+                CustomerTerms = c.TermsDays;
+        }
+    }
+
+    private async Task OpenLinkedAsync(int id)
+    {
+        if (await Billing.GetAsync(id) is { } linked)
+        {
+            Kind = linked.Kind;
+            Filter = BillingFilter.All;
+            await LoadAsync();
+            await OpenAsync(id);
+        }
+    }
+
+    // ---- customer ----
+
+    private async Task FindCustomersAsync()
+    {
+        FoundCustomers = (await Customers.SearchAsync(CustomerTerm, take: 8)).ToList();
+        CustomerSearched = true;
+    }
+
+    private void PickCustomer(Customer c)
+    {
+        if (Edit is null) return;
+        Edit.CustomerId = c.Id;
+        Edit.CustomerName = string.IsNullOrWhiteSpace(c.Company) ? c.Name : $"{c.Company} ({c.Name})";
+        Edit.CustomerEmail = c.Email;
+        Edit.CustomerAddress = c.Address;
+        CustomerTerms = c.TermsDays;
+        if (Edit.Kind == BillingKind.Invoice)
+            Edit.DueDate = BillingRules.InvoiceDue(Edit.IssueDate, CustomerTerms);
+        FoundCustomers.Clear();
+    }
+
+    private void ClearCustomer()
+    {
+        if (Edit is null) return;
+        Edit.CustomerId = Guid.Empty;
+        Edit.CustomerName = "";
+        CustomerSearched = false;
+    }
+
+    private void IssueDateChanged(ChangeEventArgs e)
+    {
+        if (Edit is null || !DateOnly.TryParse(e.Value?.ToString(), out var d)) return;
+        Edit.IssueDate = d;
+        Edit.DueDate = Edit.Kind == BillingKind.Invoice
+            ? BillingRules.InvoiceDue(d, CustomerTerms)
+            : BillingRules.QuoteValidUntil(d, SettingsStore.Load().Billing.QuoteValidDays);
+    }
+
+    private void DueDateChanged(ChangeEventArgs e)
+    {
+        if (Edit is not null && DateOnly.TryParse(e.Value?.ToString(), out var d))
+            Edit.DueDate = d;
+    }
+
+    // ---- lines ----
+
+    private async Task FindProducts()
+    {
+        if (AllProducts.Count == 0)
+            AllProducts = (await Products.GetAllAsync()).Where(p => p.IsActive).ToList();
+        var term = (ProductTerm ?? "").Trim();
+        FoundProducts = term.Length == 0 ? new() : AllProducts
+            .Where(p => p.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || p.Plu == term || p.Barcode == term)
+            .Take(8).ToList();
+        // A scanned barcode or PLU adds straight away.
+        if (FoundProducts.Count == 1 && (FoundProducts[0].Barcode == term || FoundProducts[0].Plu == term))
+            AddProduct(FoundProducts[0]);
+    }
+
+    private void AddProduct(Product p)
+    {
+        if (Edit is null) return;
+        var existing = Edit.Lines.FirstOrDefault(l => l.ProductId == p.Id);
+        if (existing is not null)
+            existing.Quantity += 1;
+        else
+            Edit.Lines.Add(new BillingLine { ProductId = p.Id, Description = p.Name, Quantity = 1, UnitPrice = p.Price, GstRate = p.IsGstFree ? 0m : 0.10m });
+        ProductTerm = null;
+        FoundProducts.Clear();
+    }
+
+    private void AddBlankLine() => Edit?.Lines.Add(new BillingLine { Description = "", Quantity = 1, GstRate = 0.10m });
+
+    // ---- save, send, email ----
+
+    private async Task<bool> SaveCoreAsync()
+    {
+        if (Edit is null) return false;
+        Edit.EmployeeName ??= EmployeeName;
+        try
+        {
+            Edit = await Billing.SaveAsync(Edit);
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, error: true);
+            return false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (await SaveCoreAsync())
+        {
+            Show($"{Edit!.Number} saved as a draft.");
+            await LoadAsync();
+        }
+    }
+
+    private async Task SendAsync()
+    {
+        if (!await SaveCoreAsync()) return;
+        try
+        {
+            Edit = await Billing.SendAsync(Edit!.Id, EmployeeName);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, error: true);
+            return;
+        }
+        var issued = Edit!.Kind == BillingKind.Invoice ? $"Invoice {Edit.Number} issued: {Edit.Total:C} is on {Edit.CustomerName}'s account, due {Edit.DueDate:d MMM}. " : $"Quote {Edit.Number} sent. ";
+        Show(issued + await EmailDocumentAsync(reminder: false));
+        await LoadAsync();
+    }
+
+    private async Task EmailAsync()
+    {
+        if (Edit is null) return;
+        Show(await EmailDocumentAsync(reminder: false));
+    }
+
+    private async Task RemindAsync()
+    {
+        if (Edit is null) return;
+        var result = await EmailDocumentAsync(reminder: true);
+        if (result.StartsWith("Emailing"))
+        {
+            await Billing.MarkRemindedAsync(Edit.Id);
+            Edit = await Billing.GetAsync(Edit.Id);
+        }
+        Show(result);
+    }
+
+    /// <summary>Queues the email with the PDF; says what happened.</summary>
+    private async Task<string> EmailDocumentAsync(bool reminder)
+    {
+        var document = Edit!;
+        var to = EmailAddressList.Parse(document.CustomerEmail).Valid;
+        if (to.Count == 0)
+            return "Not emailed: no email address for this customer. Use \"PDF / print\" and give it to them.";
+        if (!EmailSettingsStore.Load().IsComplete)
+            return "Not emailed: set up email in Manage → Email first. You can still use \"PDF / print\".";
+
+        var settings = SettingsStore.Load();
+        try
+        {
+            var pdf = BillingPdf.Build(document, settings.Store, settings.Billing);
+            var subject = reminder ? BillingPdf.ReminderSubject(document, settings.Store) : BillingPdf.Subject(document, settings.Store);
+            var body = reminder ? BillingPdf.ReminderBody(document, settings.Store, settings.Billing) : BillingPdf.Body(document, settings.Store, settings.Billing);
+            await EmailOutbox.QueueAsync(new EmailMessage(to, subject, body, new[] { new EmailAttachment(BillingPdf.FileName(document), pdf) }));
+            return $"Emailing it to {string.Join(", ", to)}.";
+        }
+        catch (Exception ex)
+        {
+            return $"Couldn't email it: {ex.Message}";
+        }
+    }
+
+    private async Task PdfAsync()
+    {
+        if (Edit is null) return;
+        try
+        {
+            if (Editable && !await SaveCoreAsync()) return;
+            var settings = SettingsStore.Load();
+            var path = await Files.SaveAsync(BillingPdf.FileName(Edit), BillingPdf.Build(Edit, settings.Store, settings.Billing));
+            // Opens in the PC's PDF viewer, ready to print.
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            Show($"Saved {Path.GetFileName(path)} to {Path.GetDirectoryName(path)}.");
+        }
+        catch (Exception ex)
+        {
+            Show($"Couldn't make the PDF: {ex.Message}", error: true);
+        }
+    }
+
+    // ---- quotes ----
+
+    private async Task OutcomeAsync(bool accepted)
+    {
+        if (Edit is null) return;
+        try
+        {
+            await Billing.SetQuoteOutcomeAsync(Edit.Id, accepted);
+            Show(accepted ? $"{Edit.Number} accepted. \"Turn into invoice\" when you're ready to bill it." : $"{Edit.Number} marked declined.");
+            await LoadAsync();
+            await OpenAsync(Edit.Id);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, error: true);
+        }
+    }
+
+    private async Task InvoiceQuoteAsync()
+    {
+        if (Edit is null) return;
+        try
+        {
+            if (Editable && !await SaveCoreAsync()) return;
+            var invoice = await Billing.InvoiceQuoteAsync(Edit.Id, EmployeeName);
+            Kind = BillingKind.Invoice;
+            Filter = BillingFilter.Open;
+            await LoadAsync();
+            await OpenAsync(invoice.Id);
+            Show($"Draft invoice {invoice.Number} made from the quote. Check it, then \"Issue and email\".");
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, error: true);
+        }
+    }
+
+    // ---- invoices ----
+
+    private async Task RecordPaymentAsync()
+    {
+        if (Edit is null) return;
+        try
+        {
+            Edit = await Billing.RecordPaymentAsync(Edit.Id, PayAmount, PayMethod, PayDate, EmployeeName);
+            Show(Edit.Status == BillingStatus.Paid ? $"{Edit.Number} is paid in full." : $"Payment recorded. {Edit.Outstanding:C} still owing.");
+            PayAmount = Edit.Outstanding;
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, error: true);
+        }
+    }
+
+    private async Task VoidAsync()
+    {
+        if (Edit is null) return;
+        try
+        {
+            await Billing.VoidAsync(Edit.Id, VoidReason ?? "", EmployeeName);
+            Show($"{Edit.Number} is void: its charge came off {Edit.CustomerName}'s account.");
+            VoidAsking = false;
+            VoidReason = null;
+            await LoadAsync();
+            await OpenAsync(Edit.Id);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, error: true);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Edit is null) return;
+        try
+        {
+            await Billing.DeleteDraftAsync(Edit.Id);
+            Show($"Draft {Edit.Number} deleted.");
+            Edit = null;
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, error: true);
+        }
+    }
+
+    // ---- settings ----
+
+    private void OpenSettings()
+    {
+        Edit = null;
+        var s = SettingsStore.Load().Billing;
+        SettingsPayment = s.PaymentDetails;
+        SettingsInvoiceFooter = s.InvoiceFooter;
+        SettingsQuoteFooter = s.QuoteFooter;
+        SettingsQuoteDays = s.QuoteValidDays;
+        Settings = new object();
+    }
+
+    private void SaveSettings()
+    {
+        var current = SettingsStore.Load();
+        SettingsStore.Save(current with
+        {
+            Billing = new BillingSettings
+            {
+                PaymentDetails = (SettingsPayment ?? "").Trim(),
+                InvoiceFooter = (SettingsInvoiceFooter ?? "").Trim(),
+                QuoteFooter = (SettingsQuoteFooter ?? "").Trim(),
+                QuoteValidDays = Math.Clamp(SettingsQuoteDays, 1, 365)
+            }
+        });
+        Settings = null;
+        Show("Quote and invoice settings saved.");
+    }
+}

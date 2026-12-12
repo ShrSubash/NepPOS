@@ -128,6 +128,7 @@ public static class MauiProgram
         builder.Services.AddScoped<NepPOS.Application.Stock.IWastageService, NepPOS.Infrastructure.Database.Stock.WastageService>();
         builder.Services.AddScoped<NepPOS.Application.Stock.IStocktakeService, NepPOS.Infrastructure.Database.Stock.StocktakeService>();
         builder.Services.AddScoped<NepPOS.Application.Stock.IPurchaseOrderService, NepPOS.Infrastructure.Database.Stock.PurchaseOrderService>();
+        builder.Services.AddScoped<NepPOS.Application.Billing.IBillingService, NepPOS.Infrastructure.Database.Billing.BillingService>();
         builder.Services.AddScoped<NepPOS.Application.Promotions.IPromotionService, NepPOS.Infrastructure.Database.Promotions.PromotionService>();
         builder.Services.AddScoped<NepPOS.Application.Sales.IHeldSaleService, NepPOS.Infrastructure.Database.Sales.HeldSaleService>();
         builder.Services.AddScoped<IStockPublisher, NepPOS.Infrastructure.Database.Sync.StockPublisher>();
