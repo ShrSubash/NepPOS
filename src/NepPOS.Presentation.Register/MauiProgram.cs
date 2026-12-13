@@ -30,8 +30,17 @@ namespace NepPOS.Presentation.Register;
 
 public static class MauiProgram
 {
+    /// <summary>Each start-up step goes in Logs\\startup.log, so a till that never opens shows where it stopped.</summary>
+    private static void Step(string step)
+    {
+#if WINDOWS
+        NepPOS.Presentation.Register.WinUI.StartupLog.Write("  " + step);
+#endif
+    }
+
     public static MauiApp CreateMauiApp()
     {
+        Step("creating the app");
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
@@ -166,17 +175,22 @@ public static class MauiProgram
         builder.Services.AddSingleton<NepPOS.Application.Licensing.ILicenceStore, NepPOS.Infrastructure.Adapters.Licensing.JsonLicenceStore>();
         builder.Services.AddSingleton<NepPOS.Application.Licensing.LicenceGuard>();
 
+        Step("building services");
         var app = builder.Build();
+        Step("services built");
 
         // Sends anything left in the email outbox (e.g. a Z emailed while the internet was down).
         app.Services.GetRequiredService<FileEmailOutbox>().Start();
 
         // Sends anything waiting in the outbox once this register is connected to Head Office.
+        Step("starting email outbox done; starting Head Office sync");
         app.Services.GetRequiredService<SyncWorker>().Start();
 
         // Backs up once a day while NepPOS runs; looks for updates every few hours.
         app.Services.GetRequiredService<NepPOS.Infrastructure.Database.Maintenance.BackupWorker>().Start();
+        Step("starting backups and updates");
         app.Services.GetRequiredService<AppUpdateService>().Start();
+        Step("opening the databases");
 
         // Apply pending migrations and seed test data on startup.
         // CreateMauiApp() is synchronous, so block on the async work here
@@ -190,7 +204,9 @@ public static class MauiProgram
             try
             {
                 registerDb.Database.Migrate();
+                Step("till database ready");
                 workforceDb.Database.Migrate();
+                Step("staff database ready");
 #if DEBUG
                 // Dev-only test logins. Release builds must create the owner via first-run setup.
                 WorkforceDbSeeder.SeedAsync(workforceDb, logger).GetAwaiter().GetResult();
@@ -200,6 +216,7 @@ public static class MauiProgram
             catch (Exception ex)
             {
                 logger.LogCritical(ex, "Database migration/seed failed at startup.");
+                Step($"database FAILED: {ex.GetType().Name}: {ex.Message}");
                 // Deliberately not rethrowing — a register terminal should still
                 // launch and show a clear error state rather than crash silently.
             }
