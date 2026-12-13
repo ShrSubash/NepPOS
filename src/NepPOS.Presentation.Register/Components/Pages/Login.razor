@@ -40,26 +40,25 @@
         }
         else
         {
-        <div class="method-tabs">
-            <button class="method-tab @(SelectedMethod == AuthenticationMethod.Pin ? "active" : "")"
-                    @onclick="() => SelectedMethod = AuthenticationMethod.Pin">
-                PIN
-            </button>
-        </div>
-
-        @if (SelectedMethod == AuthenticationMethod.Pin)
-        {
-            <div class="pin-display" aria-live="polite">
-                @for (var i = 0; i < 6; i++)
+        @* preventDefault: Enter on a focused key must not press that key as well as sign in. *@
+        <div class="pin-area" tabindex="0" @ref="PinArea" @onkeydown="OnKeyDown" @onkeydown:preventDefault="true">
+            <div class="pin-display @(Shaking ? "shake" : "")" @key="ShakeCount" aria-live="polite"
+                 aria-label="@($"{EnteredPin.Length} digits entered")">
+                @if (EnteredPin.Length == 0)
                 {
-                    <span class="pin-dot @(i < EnteredPin.Length ? "filled" : "")"></span>
+                    <span class="pin-placeholder">Enter your PIN</span>
+                }
+                else
+                {
+                    @* One dot per digit typed: the pad doesn't show how long PINs are. *@
+                    @for (var i = 0; i < EnteredPin.Length; i++)
+                    {
+                        <span class="pin-dot"></span>
+                    }
                 }
             </div>
 
-            @if (!string.IsNullOrEmpty(ErrorMessage))
-            {
-                <p class="error-message">@ErrorMessage</p>
-            }
+            <p class="error-message">@ErrorMessage</p>
 
             <div class="pin-pad">
                 @foreach (var digit in new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9" })
@@ -68,21 +67,29 @@
                 }
                 <button class="pin-key pin-key-action" @onclick="ClearPin" disabled="@IsBusy">Clear</button>
                 <button class="pin-key" @onclick='() => AppendDigit("0")' disabled="@IsBusy">0</button>
-                <button class="pin-key pin-key-action" @onclick="Backspace" disabled="@IsBusy">⌫</button>
-                <button class="pin-key pin-key-submit" @onclick="SubmitPin" disabled="@(IsBusy || EnteredPin.Length == 0)">↵ Enter</button>
+                <button class="pin-key pin-key-action" @onclick="Backspace" disabled="@IsBusy" aria-label="Delete">⌫</button>
+                <button class="pin-key pin-key-submit" @onclick="SubmitPin" disabled="@(IsBusy || EnteredPin.Length < MinPinLength)">
+                    @(IsBusy ? "Checking…" : "Sign in")
+                </button>
             </div>
-        }
+            <p class="pin-hint">You can also type your PIN on the keyboard and press Enter.</p>
+        </div>
         }
     </div>
 </div>
 
 @code {
-    private AuthenticationMethod SelectedMethod = AuthenticationMethod.Pin;
     private string EnteredPin = string.Empty;
     private string? ErrorMessage;
     private bool IsBusy;
 
-    private const int MaxPinLength = 6;
+    private const int MaxPinLength = StaffRules.MaxPinLength;
+    private const int MinPinLength = StaffRules.MinPinLength;
+
+    private ElementReference PinArea;
+    private bool PinFocused;
+    private int ShakeCount;   // bumped on a wrong PIN: re-creates the dots so the shake plays again
+    private bool Shaking;     // red until the next digit
 
     // A new till (installed, never set up) has no staff: ask for the owner instead of a PIN nobody has.
     private bool NeedsOwner;
@@ -119,17 +126,35 @@
         await TryAuthenticateAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Focus the pad once it shows (not while the owner form is up), so a keyboard works straight away.
+        if (PinFocused || NeedsOwner) return;
+        PinFocused = true;
+        try { await PinArea.FocusAsync(); }
+        catch (Exception) { /* not rendered yet: the touch pad still works */ }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key.Length == 1 && char.IsAsciiDigit(e.Key[0])) AppendDigit(e.Key);
+        else if (e.Key == "Backspace") Backspace();
+        else if (e.Key == "Escape") ClearPin();
+        else if (e.Key == "Enter") await SubmitPin();
+    }
+
     private void AppendDigit(string digit)
     {
         if (IsBusy || EnteredPin.Length >= MaxPinLength) return;
 
         EnteredPin += digit;
         ErrorMessage = null;
+        Shaking = false;
     }
 
     private async Task SubmitPin()
     {
-        if (IsBusy || EnteredPin.Length == 0) return;
+        if (IsBusy || EnteredPin.Length < MinPinLength) return;
         await TryAuthenticateAsync();
     }
 
@@ -163,6 +188,8 @@
 
         ErrorMessage = result.ErrorMessage;
         EnteredPin = string.Empty;
+        ShakeCount++;
+        Shaking = true;
         IsBusy = false;
     }
 
