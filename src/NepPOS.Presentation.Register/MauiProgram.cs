@@ -38,6 +38,28 @@ public static class MauiProgram
 #endif
     }
 
+    /// <summary>
+    /// EF Core 9 locks the database while it updates it (a row in __EFMigrationsLock) and waits for that lock on
+    /// every start. If NepPOS is ended during an update (End task, power cut, a crash), the row stays and every
+    /// later start waits for ever with no window. Only one NepPOS runs per till, so a lock at start-up is left over.
+    /// </summary>
+    private static void ClearStaleMigrationLock(DbContext db, string name, Microsoft.Extensions.Logging.ILogger logger)
+    {
+        try
+        {
+            var cleared = db.Database.ExecuteSqlRaw("DELETE FROM \"__EFMigrationsLock\"");
+            if (cleared > 0)
+            {
+                logger.LogWarning("Cleared a database update lock left on the {Database} database by an earlier NepPOS", name);
+                Step($"cleared a leftover update lock on the {name} database");
+            }
+        }
+        catch (Exception)
+        {
+            // No lock table yet (a new till, or no update has run): nothing to clear.
+        }
+    }
+
     public static MauiApp CreateMauiApp()
     {
         Step("creating the app");
@@ -203,6 +225,9 @@ public static class MauiProgram
 
             try
             {
+                // A lock left by a NepPOS that was closed mid-update makes Migrate wait for ever (EF Core 9).
+                ClearStaleMigrationLock(registerDb, "till", logger);
+                ClearStaleMigrationLock(workforceDb, "staff", logger);
                 registerDb.Database.Migrate();
                 Step("till database ready");
                 workforceDb.Database.Migrate();
