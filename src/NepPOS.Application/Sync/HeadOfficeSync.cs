@@ -113,6 +113,13 @@ public interface IOutboxStore
     Task MarkRejectedAsync(IReadOnlyCollection<RejectedEvent> rejected, CancellationToken cancellationToken = default);
 
     Task<OutboxCounts> GetCountsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The till's store or register number changed before it was connected: events still waiting are sent as the
+    /// new one (Head Office only accepts events for the register its key belongs to). Returns how many.
+    /// </summary>
+    Task<int> RelabelUnsentAsync(string storeId, string registerId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(0);
 }
 
 public sealed record OutboxCounts(int Waiting, int Rejected, DateTime? LastSentUtc, string? LastRejectReason);

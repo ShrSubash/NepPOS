@@ -59,8 +59,20 @@ else
                     <label>
                         This register
                         <input value="@($"{Terminal.StoreId} / {Terminal.RegisterId}")" disabled />
-                        <span class="field-note">The code must be for store @Terminal.StoreId.</span>
+                        <span class="field-note">The code must be for store @Terminal.StoreId.
+                            <button class="chip small" @onclick="() => Renumbering = !Renumbering">Change…</button></span>
                     </label>
+                    @if (Renumbering)
+                    {
+                        <div class="test-row">
+                            <label>Store code<input @bind="NewStore" maxlength="20" placeholder="STORE-001" /></label>
+                            <label>Register number<input @bind="NewRegister" maxlength="20" placeholder="REG-002" /></label>
+                        </div>
+                        <span class="field-note">Each till in a store needs its own number: the first REG-001, the next REG-002… The store code must match the activation code's store.</span>
+                        <div class="test-row">
+                            <button class="chip primary" @onclick="SaveNumberAsync">Save and close NepPOS</button>
+                        </div>
+                    }
                     <label>
                         Name for this PC
                         <input @bind="DeviceName" maxlength="100" />
@@ -213,6 +225,46 @@ else
     private string Address = "";
     private string Code = "";
     private string DeviceName = Environment.MachineName;
+
+    private bool Renumbering;
+    private string? NewStore;
+    private string? NewRegister;
+
+    /// <summary>
+    /// Sets this PC's store code and register number (only before connecting). Waiting events are re-labelled so
+    /// Head Office accepts them; NepPOS closes so everything starts again as the new register.
+    /// </summary>
+    private async Task SaveNumberAsync()
+    {
+        var store = NepPOS.Presentation.Register.Services.TerminalIdentityFile.Normalise(string.IsNullOrWhiteSpace(NewStore) ? Terminal.StoreId : NewStore);
+        var register = NepPOS.Presentation.Register.Services.TerminalIdentityFile.Normalise(NewRegister);
+        if (!NepPOS.Presentation.Register.Services.TerminalIdentityFile.IsValid(store) || !NepPOS.Presentation.Register.Services.TerminalIdentityFile.IsValid(register))
+        {
+            ShowError("Use letters, numbers and dashes, like STORE-001 and REG-002.");
+            return;
+        }
+        if (store == Terminal.StoreId && register == Terminal.RegisterId)
+        {
+            Renumbering = false;
+            return;
+        }
+
+        try
+        {
+            NepPOS.Presentation.Register.Services.TerminalIdentityFile.Save(store, register);
+            var relabelled = await Outbox.RelabelUnsentAsync(store, register);
+            await Journal.WriteAsync(JournalEventType.SettingsChanged,
+                $"Register number changed from {Terminal.StoreId} / {Terminal.RegisterId} to {store} / {register} ({relabelled} waiting events re-labelled)");
+        }
+        catch (Exception)
+        {
+            ShowError("Couldn't save the register number. Details are in the log file.");
+            return;
+        }
+
+        // Everything (sales, journal, sync) reads the number at start-up: start again as the new register.
+        Microsoft.Maui.Controls.Application.Current?.Quit();
+    }
     private bool Busy;
     private bool Confirming;
     private string? Message;

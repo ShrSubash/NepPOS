@@ -29,6 +29,16 @@ public sealed class OutboxStore : IOutboxStore
         return rows.Select(o => o.ToSyncEvent()).ToList();
     }
 
+    public async Task<int> RelabelUnsentAsync(string storeId, string registerId, CancellationToken cancellationToken = default)
+    {
+        await using var db = new NepPosDbContext(_options);
+        return await db.OutboxMessages
+            .Where(o => o.SentAtUtc == null)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(o => o.StoreId, storeId)
+                .SetProperty(o => o.RegisterId, registerId), cancellationToken);
+    }
+
     public async Task MarkSentAsync(IReadOnlyCollection<Guid> eventIds, CancellationToken cancellationToken = default)
     {
         if (eventIds.Count == 0) return;

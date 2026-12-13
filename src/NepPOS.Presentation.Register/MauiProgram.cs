@@ -148,7 +148,8 @@ public static class MauiProgram
         builder.Services.AddScoped<NepPOS.Application.Stock.IStockReceivingService, NepPOS.Infrastructure.Database.Stock.StockReceivingService>();
 
         // Checkout: this register's identity, saving paid sales, and the EFTPOS terminal.
-        builder.Services.AddSingleton(new RegisterTerminal(StoreId: "STORE-001", RegisterId: "REG-001"));
+        // Which store and register this PC is: set on Manage → Head Office before connecting (terminal.json).
+        builder.Services.AddSingleton(NepPOS.Presentation.Register.Services.TerminalIdentityFile.Load());
         builder.Services.AddScoped<ICheckoutService, CheckoutService>();
 
         // Returns (scan the receipt) and gift cards / store credit (balances kept on this register).
