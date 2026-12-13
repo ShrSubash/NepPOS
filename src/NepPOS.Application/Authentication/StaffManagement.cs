@@ -51,6 +51,9 @@ public interface IStaffService
 
     /// <summary>Creates the first owner on a new till. Refused once anyone exists (so it can't be used to get in later).</summary>
     Task<StaffResult> CreateFirstOwnerAsync(string fullName, string pin, CancellationToken cancellationToken = default);
+
+    /// <summary>Queues every staff member for the store's other tills (harmless to repeat). Returns how many.</summary>
+    Task<int> ShareAllAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
 }
 
 /// <summary>

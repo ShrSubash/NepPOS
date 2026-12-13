@@ -42,11 +42,22 @@ public static class SyncEventTypes
     /// <summary>The website's list of categories (departments). Payload: <see cref="CategoriesChangedV1"/>. From the website only.</summary>
     public const string CategoriesChanged = "categories.changed";
 
+    /// <summary>A staff member was added or edited (name, role, PIN). Payload: <see cref="StaffChangedV1"/>. Shared with the store's other registers.</summary>
+    public const string StaffChanged = "staff.changed";
+
     /// <summary>
     /// Events Head Office passes on to the owner's other registers (GET /api/v1/sync/shared), so customers,
-    /// accounts, gift cards, website orders and transfers are the same at every store.
+    /// accounts, gift cards, website orders and transfers are the same at every store, and products, stock
+    /// and staff are the same on every register of one store (<see cref="SameStoreOnly"/>).
     /// </summary>
-    public static readonly IReadOnlyList<string> Shared = new[] { CustomerChanged, GiftCardMoved, AccountEntry, OrderStatus, TransferSent, TransferReceived };
+    public static readonly IReadOnlyList<string> Shared = new[]
+    {
+        CustomerChanged, GiftCardMoved, AccountEntry, OrderStatus, TransferSent, TransferReceived,
+        ProductChanged, StockChanged, StaffChanged
+    };
+
+    /// <summary>Shared events a register applies only when they come from its own store (each store has its own products, stock and staff).</summary>
+    public static readonly IReadOnlyList<string> SameStoreOnly = new[] { ProductChanged, StockChanged, StaffChanged };
 }
 
 /// <summary>
@@ -125,7 +136,9 @@ public sealed record JournalRecordedV1(
 /// <summary>
 /// Version 1 of <c>product.changed</c>: the whole product as it is now, not just what changed, so the
 /// latest event is always enough. <paramref name="ProductId"/> is the product's id across systems
-/// (the register's own number stays local). Prices are AUD inc GST. Cost price is never sent.
+/// (the register's own number stays local). Prices are AUD inc GST.
+/// The fields after <paramref name="Variants"/> are for the store's other registers (null from older registers):
+/// Head Office keeps them with the event but never gives them to the website, so cost prices stay private.
 /// </summary>
 public sealed record ProductChangedV1(
     Guid ProductId,
@@ -136,9 +149,27 @@ public sealed record ProductChangedV1(
     string? Plu,
     bool EnableOnWebsite,
     bool IsActive,
-    IReadOnlyList<ProductVariantV1> Variants)
+    IReadOnlyList<ProductVariantV1> Variants,
+    bool? IsGstFree = null,
+    decimal? CostPrice = null,
+    decimal? LastCost = null,
+    int? PointsPerUnit = null,
+    decimal? ReorderPoint = null,
+    decimal? ReorderQuantity = null,
+    string? ImageUrl = null,
+    IReadOnlyList<string>? ExtraBarcodes = null,
+    IReadOnlyList<PackBarcodeV1>? PackBarcodes = null)
 {
     public const int Version = 1;
+}
+
+/// <summary>An extra barcode of one pack size; <paramref name="Pack"/> is <see cref="ProductPackKey"/> ("Pack x6").</summary>
+public sealed record PackBarcodeV1(string? Pack, string Code);
+
+/// <summary>How registers name a pack size to each other: its type and how many singles it holds.</summary>
+public static class ProductPackKey
+{
+    public static string For(string packType, int unitQuantity) => $"{packType} x{unitQuantity}";
 }
 
 /// <summary>An extra pack size of a product (six-pack, carton…), with its own barcode and price.</summary>
@@ -148,7 +179,8 @@ public sealed record ProductVariantV1(
     string? Plu,
     int UnitQuantity,
     decimal Price,
-    bool IsActive);
+    bool IsActive,
+    string? Name = null);
 
 /// <summary>The one JSON format for every event: camelCase names, enums as text.</summary>
 public static class SyncJson
@@ -282,8 +314,34 @@ public sealed record SharedEventsResponse(IReadOnlyList<SharedEvent> Events, lon
         new(Math.Max(previous.Registers, LastId), Math.Max(previous.Website, LastWebId));
 }
 
-/// <summary>Version 1 of <c>stock.changed</c>: the product's stock on hand (singles) at the sending store now.</summary>
-public sealed record StockChangedV1(Guid ProductId, decimal StockOnHand)
+/// <summary>
+/// Version 1 of <c>stock.changed</c>: the product's stock on hand (singles) at the sending register now, and
+/// <paramref name="Delta"/>, how much it moved there since that register last sent it (sales, deliveries, counts).
+/// The store's other registers add the delta, so two tills selling the same product both count; a null delta
+/// (older registers) is a level to start from.
+/// </summary>
+public sealed record StockChangedV1(Guid ProductId, decimal StockOnHand, decimal? Delta = null)
+{
+    public const int Version = 1;
+}
+
+/// <summary>
+/// Version 1 of <c>staff.changed</c>: a staff member as they are now, so the same PIN works on every register of
+/// the store. The PIN travels only as its salted hash. <paramref name="Role"/> is "Owner", "Manager", "Cashier"…
+/// </summary>
+public sealed record StaffChangedV1(
+    Guid StaffId,
+    string FullName,
+    string PinHash,
+    string PinSalt,
+    string Role,
+    bool IsActive,
+    string? Phone,
+    string? Email,
+    DateOnly? StartDate,
+    decimal? HourlyRate,
+    string? Avatar,
+    DateTime UpdatedUtc)
 {
     public const int Version = 1;
 }

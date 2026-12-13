@@ -41,6 +41,9 @@ public sealed class BillingDocument
     public string? CustomerEmail { get; set; }
     public string? CustomerAddress { get; set; }
 
+    /// <summary>The customer's ABN, printed under their address.</summary>
+    public string? CustomerAbn { get; set; }
+
     /// <summary>The customer's order or job number, printed on the document.</summary>
     public string? Reference { get; set; }
 

@@ -23,6 +23,7 @@ public sealed class SyncWorker : IDisposable
     private SyncStatus _status = new(SyncOutcome.NotConnected, null, null, 0);
     private DateTime _lastHeartbeatUtc = DateTime.MinValue;
     private DateTime _lastStockUtc = DateTime.MinValue;
+    private bool _tillSharingStarted;
 
     public SyncWorker(IServiceScopeFactory scopes, ILogger<SyncWorker> logger)
     {
@@ -56,7 +57,14 @@ public sealed class SyncWorker : IDisposable
                 using var scope = _scopes.CreateScope();
                 var sync = scope.ServiceProvider.GetRequiredService<SyncService>();
 
-                // Stock levels for the website, at most once a minute (it reads every product).
+                // Once, after the update that shares products and staff between tills: send them all.
+                if (!_tillSharingStarted && scope.ServiceProvider.GetService<ITillSharingStarter>() is { } starter)
+                {
+                    await starter.SendEverythingOnceAsync(_stop.Token);
+                    _tillSharingStarted = true;
+                }
+
+                // Stock levels for the website and the store's other tills, at most once a minute (it reads every product).
                 if (DateTime.UtcNow - _lastStockUtc >= StockEvery && scope.ServiceProvider.GetService<IStockPublisher>() is { } stock)
                 {
                     await stock.QueueChangesAsync(cancellationToken: _stop.Token);

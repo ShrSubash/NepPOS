@@ -25,5 +25,8 @@ public enum StockMovementType
     ReceiptReversal,
 
     TransferOut,
-    TransferIn
+    TransferIn,
+
+    /// <summary>Sold, received or counted on another register of this store (shared through Head Office).</summary>
+    OtherRegister
 }

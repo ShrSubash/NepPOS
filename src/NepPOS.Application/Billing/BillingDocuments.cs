@@ -85,6 +85,12 @@ public static class BillingPdf
             pdf.Text(Margin, y, Fit(part, 320, 9), 9, color: Colors.Muted);
             y += 12;
         }
+        // The customer's ABN sits under their address (not with the lines).
+        if (!string.IsNullOrWhiteSpace(document.CustomerAbn))
+        {
+            pdf.Text(Margin, y, "ABN " + ReceiptBuilder.FormatAbn(document.CustomerAbn!), 9);
+            y += 12;
+        }
         if (!string.IsNullOrWhiteSpace(document.CustomerEmail))
         {
             pdf.Text(Margin, y, document.CustomerEmail!, 9, color: Colors.Muted);
@@ -124,17 +130,20 @@ public static class BillingPdf
         }
 
         // ---- totals ----
-        if (y > Bottom - 110)
+        if (y > Bottom - 150)
         {
             pdf.NewPage();
             y = 60f;
         }
+        // Subtotal (prices include GST), the GST in it, the total; an invoice then takes off what's paid and shows what's due.
         y += 6;
-        Total(pdf, ref y, hasGst ? "Total includes GST of" : "GST", Money(document.Gst), false);
+        Total(pdf, ref y, "Subtotal", Money(document.Total), false);
+        Total(pdf, ref y, hasGst ? "Includes GST" : "GST", Money(document.Gst), false);
         Total(pdf, ref y, "Total", Money(document.Total), true);
-        if (!isQuote && document.AmountPaid > 0)
+        if (!isQuote)
         {
-            Total(pdf, ref y, "Paid", "-" + Money(document.AmountPaid), false);
+            if (document.AmountPaid > 0)
+                Total(pdf, ref y, "Less amount paid", Money(document.AmountPaid), false);
             Total(pdf, ref y, "Amount due", Money(Math.Max(0, document.Total - document.AmountPaid)), true);
         }
 
@@ -148,10 +157,15 @@ public static class BillingPdf
         if (!string.IsNullOrWhiteSpace(footer))
             Paragraph(pdf, y, "", footer);
 
-        if (document.Status == BillingStatus.Void)
-            pdf.TextRight(Right, 40, "VOID", 14, bold: true, Colors.Warn);
-        else if (document.Status == BillingStatus.Paid)
-            pdf.TextRight(Right, 40, "PAID", 14, bold: true, Colors.Accent);
+        // The title stays the top line: a VOID or PAID stamp goes beside it, on the first page.
+        var stamp = document.Status switch
+        {
+            BillingStatus.Void => ("VOID", Colors.Warn),
+            BillingStatus.Paid => ("PAID", Colors.Accent),
+            _ => ((string, string)?)null
+        };
+        if (stamp is { } s)
+            pdf.OnPage(0, () => pdf.TextRight(Right - Width(title, 20, bold: true) - 14, 60, s.Item1, 14, bold: true, s.Item2));
 
         return pdf.ToBytes();
     }

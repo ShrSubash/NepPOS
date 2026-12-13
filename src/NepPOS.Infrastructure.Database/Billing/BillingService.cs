@@ -90,6 +90,7 @@ public sealed class BillingService : IBillingService
         target.CustomerName = Cut(customer.Company is { Length: > 0 } company ? $"{company} ({customer.Name})" : customer.Name, 200)!;
         target.CustomerEmail = Cut(Blank(document.CustomerEmail) ?? Blank(customer.Email), 200);
         target.CustomerAddress = Cut(Blank(document.CustomerAddress) ?? Blank(customer.Address), 300);
+        target.CustomerAbn = Cut(Blank(document.CustomerAbn) ?? Blank(customer.Abn), 20);
         target.Reference = Cut(Blank(document.Reference), 100);
         target.IssueDate = document.IssueDate;
         target.DueDate = document.DueDate;
@@ -197,6 +198,7 @@ public sealed class BillingService : IBillingService
             CustomerId = quote.CustomerId,
             CustomerEmail = quote.CustomerEmail,
             CustomerAddress = quote.CustomerAddress,
+            CustomerAbn = quote.CustomerAbn,
             Reference = quote.Reference ?? quote.Number,
             IssueDate = today,
             DueDate = BillingRules.InvoiceDue(today, customer.TermsDays),

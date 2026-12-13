@@ -307,12 +307,13 @@ public sealed class ProductManagementService : IProductManagementService
     {
         var products = await _dbContext.Products.ToListAsync();
         var variants = (await _dbContext.ProductVariants.AsNoTracking().ToListAsync()).ToLookup(v => v.ProductId);
+        var barcodes = (await _dbContext.ProductBarcodes.AsNoTracking().ToListAsync()).ToLookup(b => b.ProductId);
 
         foreach (var product in products)
         {
             if (product.SyncId == Guid.Empty)
                 product.SyncId = Guid.NewGuid();
-            _dbContext.OutboxMessages.Add(OutboxMessage.ProductChanged(product, variants[product.Id], _terminal.StoreId, _terminal.RegisterId));
+            _dbContext.OutboxMessages.Add(OutboxMessage.ProductChanged(product, variants[product.Id], _terminal.StoreId, _terminal.RegisterId, barcodes[product.Id]));
         }
 
         await _dbContext.SaveChangesAsync();
@@ -322,6 +323,7 @@ public sealed class ProductManagementService : IProductManagementService
     private async Task AddChangedEventAsync(Product product)
     {
         var variants = await _dbContext.ProductVariants.AsNoTracking().Where(v => v.ProductId == product.Id).ToListAsync();
-        _dbContext.OutboxMessages.Add(OutboxMessage.ProductChanged(product, variants, _terminal.StoreId, _terminal.RegisterId));
+        var barcodes = await _dbContext.ProductBarcodes.AsNoTracking().Where(b => b.ProductId == product.Id).ToListAsync();
+        _dbContext.OutboxMessages.Add(OutboxMessage.ProductChanged(product, variants, _terminal.StoreId, _terminal.RegisterId, barcodes));
     }
 }

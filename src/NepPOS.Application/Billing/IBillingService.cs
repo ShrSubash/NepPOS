@@ -29,6 +29,24 @@ public static class BillingRules
     /// <summary>When an invoice is due: the customer's terms in days (0 = on receipt).</summary>
     public static DateOnly InvoiceDue(DateOnly issued, int termsDays) => issued.AddDays(Math.Max(0, termsDays));
 
+    /// <summary>
+    /// The quick picks under an invoice's due date, from its invoice date: in 7 and 14 days, the 1st, the 20th and the end of
+    /// next month, and the customer's own terms (the default: on the invoice date when they have none).
+    /// </summary>
+    public static IReadOnlyList<(string Label, DateOnly Date)> DueDateOptions(DateOnly issued, int termsDays)
+    {
+        var nextMonth = new DateOnly(issued.Year, issued.Month, 1).AddMonths(1);
+        return new[]
+        {
+            ("In 7 days", issued.AddDays(7)),
+            ("In 14 days", issued.AddDays(14)),
+            ("1st of next month", nextMonth),
+            ("20th of next month", nextMonth.AddDays(19)),
+            ("End of next month", nextMonth.AddMonths(1).AddDays(-1)),
+            ("Reset to default due date", InvoiceDue(issued, termsDays))
+        };
+    }
+
     /// <summary>How long a quote stands (Manage → Quotes &amp; invoices → Settings), at least a day.</summary>
     public static DateOnly QuoteValidUntil(DateOnly issued, int validDays) => issued.AddDays(Math.Max(1, validDays));
 
