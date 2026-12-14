@@ -82,7 +82,7 @@ public sealed class StaffService : IStaffService
             .ThenBy(e => e.FullName)
             .Select(e => new StaffMember(e.Id, e.FullName, e.Role, e.IsActive,
                 e.IsActive && StaffRules.StartingPins.Any(pin => PinHasher.Verify(pin, e.PinSalt, e.PinHash)),
-                e.Phone, e.Email, e.StartDate, e.HourlyRate, e.Avatar))
+                e.Phone, e.Email, e.StartDate, e.HourlyRate, e.Avatar, e.CardHash != null))
             .ToList();
     }
 
@@ -189,6 +189,50 @@ public sealed class StaffService : IStaffService
 
         _logger.LogInformation("PIN changed for staff member {Id}", employee.Id);
         return StaffResult.Done($"PIN changed for {employee.FullName}.");
+    }
+
+    public async Task<(StaffResult Result, string? Code)> IssueCardAsync(StaffActor actor, int employeeId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var employee = await _db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId, cancellationToken);
+        if (employee is null)
+            return (StaffResult.Refused("That staff member wasn't found."), null);
+        if (employee.Id != actor.Id && !StaffRules.CanManage(actor.Role, employee.Role))
+            return (StaffResult.Refused("Only an owner can give a manager or owner a card."), null);
+        if (!employee.IsActive)
+            return (StaffResult.Refused($"{employee.FullName} can't sign in, so can't have a card."), null);
+
+        // A fresh code every time: the old card stops working the moment this is saved (here, and on the other tills).
+        string code, hash;
+        do
+        {
+            code = StaffCards.NewCode();
+            hash = StaffCards.Hash(code)!;
+        }
+        while (await _db.Employees.AnyAsync(e => e.CardHash == hash, cancellationToken));
+
+        employee.CardHash = hash;
+        Touch(employee);
+        await _db.SaveChangesAsync(cancellationToken);
+        await ShareAsync(employee, cancellationToken);
+        _logger.LogInformation("Staff card issued for staff member {Id}", employee.Id);
+        return (StaffResult.Done($"New card for {employee.FullName}. Any older card no longer works."), code);
+    }
+
+    public async Task<StaffResult> RemoveCardAsync(StaffActor actor, int employeeId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var employee = await _db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId, cancellationToken);
+        if (employee is null)
+            return StaffResult.Refused("That staff member wasn't found.");
+        if (employee.Id != actor.Id && !StaffRules.CanManage(actor.Role, employee.Role))
+            return StaffResult.Refused("Only an owner can take a manager's or owner's card away.");
+
+        employee.CardHash = null;
+        Touch(employee);
+        await _db.SaveChangesAsync(cancellationToken);
+        await ShareAsync(employee, cancellationToken);
+        return StaffResult.Done($"{employee.FullName}'s card no longer works.");
     }
 
     private static void Apply(Employee employee, StaffProfile profile)

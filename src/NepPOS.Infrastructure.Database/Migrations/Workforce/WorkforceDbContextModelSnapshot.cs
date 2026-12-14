@@ -27,6 +27,10 @@ namespace NepPOS.Infrastructure.Database.Migrations.Workforce
                         .HasMaxLength(16)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CardHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Email")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
@@ -67,6 +71,8 @@ namespace NepPOS.Infrastructure.Database.Migrations.Workforce
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CardHash");
 
                     b.HasIndex("PinHash");
 

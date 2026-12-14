@@ -61,5 +61,11 @@ public enum JournalEventType
     ShiftCorrected,
 
     /// <summary>A held sale deleted without being sold (customer never came back), with the reason. Amount = its total.</summary>
-    HeldSaleDeleted
+    HeldSaleDeleted,
+
+    /// <summary>A manager approved something for a cashier mid-sale (their staff card or PIN).</summary>
+    ManagerApproved,
+
+    /// <summary>An item's price changed on a sale (old and new price, reason, who approved).</summary>
+    PriceChanged
 }

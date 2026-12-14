@@ -13,7 +13,8 @@ public sealed record StaffMember(
     string? Email = null,
     DateOnly? StartDate = null,
     decimal? HourlyRate = null,
-    string? Avatar = null);
+    string? Avatar = null,
+    bool HasCard = false);
 
 /// <summary>What a manager types about a person. Phone, email, start date and pay are optional.</summary>
 public sealed record StaffProfile(
@@ -51,6 +52,17 @@ public interface IStaffService
 
     /// <summary>Creates the first owner on a new till. Refused once anyone exists (so it can't be used to get in later).</summary>
     Task<StaffResult> CreateFirstOwnerAsync(string fullName, string pin, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gives the person a new staff card (any old card stops working) and returns its code, to print now: the till keeps
+    /// only its hash. Same rules as changing their PIN.
+    /// </summary>
+    Task<(StaffResult Result, string? Code)> IssueCardAsync(StaffActor actor, int employeeId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<(StaffResult, string?)>((StaffResult.Refused("Staff cards aren't available here."), null));
+
+    /// <summary>Takes the person's card away: it stops working.</summary>
+    Task<StaffResult> RemoveCardAsync(StaffActor actor, int employeeId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(StaffResult.Refused("Staff cards aren't available here."));
 
     /// <summary>Queues every staff member for the store's other tills (harmless to repeat). Returns how many.</summary>
     Task<int> ShareAllAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);

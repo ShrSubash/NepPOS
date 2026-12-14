@@ -254,7 +254,9 @@ public sealed class SharedDataStore : ISharedDataStore
             return false;
 
         var name = s.FullName.Trim();
-        var staff = await _workforce.Employees.ToListAsync(cancellationToken);
+        // Everyone here, including a person added by an earlier event in this same batch (not saved yet).
+        await _workforce.Employees.LoadAsync(cancellationToken);
+        var staff = _workforce.Employees.Local.ToList();
         var employee = staff.FirstOrDefault(e => e.SyncId == s.StaffId)
                        ?? staff.FirstOrDefault(e => string.Equals(e.FullName.Trim(), name, StringComparison.OrdinalIgnoreCase));
         var updated = DateTime.SpecifyKind(s.UpdatedUtc, DateTimeKind.Utc);
@@ -287,6 +289,8 @@ public sealed class SharedDataStore : ISharedDataStore
         employee.StartDate = s.StartDate;
         employee.HourlyRate = s.HourlyRate;
         employee.Avatar = Cut(s.Avatar, 16);
+        if (s.CardHash is not null)
+            employee.CardHash = s.CardHash.Length == 64 && s.CardHash.All(Uri.IsHexDigit) ? s.CardHash.ToUpperInvariant() : null;
         employee.UpdatedUtc = updated;
         return true;
     }

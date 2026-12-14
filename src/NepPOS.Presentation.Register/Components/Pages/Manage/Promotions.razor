@@ -67,7 +67,13 @@ else
                     <input type="number" min="0" max="100" step="1" @bind="CashierMax" />
                 </label>
                 <p class="field-note">On the register, tap a line or the Discount button. More than this needs a manager; every discount by hand goes in the Journal.</p>
-                <div class="test-row"><button class="chip" @onclick="SaveDiscountSettings">Save discount limit</button></div>
+
+                <h3>Manager approval</h3>
+                <p class="field-note">When a cashier needs a manager, the manager scans their staff card (Manage → Staff &amp; PINs) or types their PIN on the cashier's screen: nobody signs out. Every approval goes in the Journal with the manager's name.</p>
+                <label class="check"><input type="checkbox" @bind="CashierPrice" /> Cashiers can change an item's price without a manager</label>
+                <label class="check"><input type="checkbox" @bind="VoidNeedsManager" /> Voiding a whole sale needs a manager</label>
+                <label class="check"><input type="checkbox" @bind="NoSaleNeedsManager" /> No sale (opening the drawer) needs a manager</label>
+                <div class="test-row"><button class="chip" @onclick="SaveDiscountSettings">Save</button></div>
             </section>
 
             @if (Edit is not null)
@@ -170,6 +176,9 @@ else
     private string Term = "";
     private IReadOnlyList<WastageProduct> Found = Array.Empty<WastageProduct>();
     private decimal CashierMax;
+    private bool CashierPrice;
+    private bool VoidNeedsManager = true;
+    private bool NoSaleNeedsManager = true;
     private string? Message;
     private bool IsError;
 
@@ -178,7 +187,9 @@ else
         List = await PromotionService.ListAsync();
         Categories = await Catalog.GetCategoriesAsync();
         Names = (await Catalog.GetAllActiveAsync()).ToDictionary(p => p.Id, p => p.Name);
-        CashierMax = SettingsStore.Load().Discounts.CashierMaxPercent;
+        var discounts = SettingsStore.Load().Discounts;
+        (CashierMax, CashierPrice, VoidNeedsManager, NoSaleNeedsManager) =
+            (discounts.CashierMaxPercent, discounts.CashierCanChangePrice, discounts.VoidNeedsManager, discounts.NoSaleNeedsManager);
     }
 
     private void NewPromotion()
@@ -246,8 +257,17 @@ else
     private void SaveDiscountSettings()
     {
         var settings = SettingsStore.Load();
-        SettingsStore.Save(settings with { Discounts = settings.Discounts with { CashierMaxPercent = Math.Clamp(CashierMax, 0, 100) } });
-        (Message, IsError) = ($"Cashiers can now take off up to {Math.Clamp(CashierMax, 0, 100):0.#}%.", false);
+        SettingsStore.Save(settings with
+        {
+            Discounts = settings.Discounts with
+            {
+                CashierMaxPercent = Math.Clamp(CashierMax, 0, 100),
+                CashierCanChangePrice = CashierPrice,
+                VoidNeedsManager = VoidNeedsManager,
+                NoSaleNeedsManager = NoSaleNeedsManager
+            }
+        });
+        (Message, IsError) = ($"Saved. Cashiers can take off up to {Math.Clamp(CashierMax, 0, 100):0.#}%.", false);
     }
 
     private static string KindLabel(PromotionKind kind) => kind switch

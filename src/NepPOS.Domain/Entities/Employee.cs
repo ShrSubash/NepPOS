@@ -31,6 +31,12 @@ public sealed class Employee
     /// </summary>
     public Guid SyncId { get; set; } = Guid.NewGuid();
 
+    /// <summary>
+    /// SHA-256 (hex) of the person's staff card barcode (StaffCards), or null when they have none. Only the hash is kept,
+    /// so the card's code can't be read back from the till.
+    /// </summary>
+    public string? CardHash { get; set; }
+
     /// <summary>When the person (name, role, PIN…) last changed, so the newest edit wins between registers.</summary>
     public DateTime UpdatedUtc { get; set; }
 }

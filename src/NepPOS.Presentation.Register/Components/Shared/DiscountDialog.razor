@@ -1,6 +1,7 @@
 @*
     A discount by hand on one line or the whole sale: % or $, with a reason. Over the cashier's limit (Manage → Promotions)
-    a manager has to give it.
+    a manager approves it (their card or PIN). On a line, the price itself can be changed too (a manager approves unless
+    cashiers may).
 *@
 <div class="rd-overlay">
     <div class="rd-shell dd-shell">
@@ -10,10 +11,49 @@
         </div>
         <div class="rd-info"><span>Price</span><strong>@Full.ToString("C")</strong>@if (Current > 0) { <span>now @Current.ToString("C") off</span> }</div>
 
+        @if (AllowPriceChange)
+        {
+            <div class="gc-amounts">
+                <button class="rd-chip @(_priceMode ? "" : "on")" @onclick="() => (_priceMode, _message) = (false, null)">Discount</button>
+                <button class="rd-chip @(_priceMode ? "on" : "")" @onclick="() => (_priceMode, _message) = (true, null)">Change price</button>
+            </div>
+        }
+
         @if (_message is not null)
         {
-            <div class="rd-msg error">@_message</div>
+            <div class="rd-msg error">
+                @_message
+                @if (_overLimit)
+                {
+                    <button class="rd-btn primary" style="margin-left:8px" @onclick="AskManagerAsync">Manager approval…</button>
+                }
+            </div>
         }
+
+        @if (_priceMode)
+        {
+            <label class="gc-label">New price each (now @UnitPrice.ToString("C"))</label>
+            <div class="gc-amounts">
+                <input class="gc-other" type="number" min="0" step="0.05" placeholder="$" @bind="_newPrice" @bind:event="oninput" />
+            </div>
+            <label class="gc-label">Reason</label>
+            <div class="gc-amounts">
+                @foreach (var r in PriceReasons)
+                {
+                    <button class="rd-chip @(_reason == r ? "on" : "")" @onclick="() => _reason = r">@r</button>
+                }
+            </div>
+            <input class="dd-reason" @bind="_reason" placeholder="Or type the reason" />
+            <div class="rd-foot">
+                <span class="rd-muted">@(CanChangePrice ? "" : "A manager approves price changes.")</span>
+                <button class="rd-btn primary" disabled="@(_newPrice is null || _newPrice < 0 || _newPrice == UnitPrice || string.IsNullOrWhiteSpace(_reason))"
+                        @onclick="ChangePriceAsync">
+                    Set price to @((_newPrice ?? 0).ToString("C"))
+                </button>
+            </div>
+        }
+        else
+        {
 
         <div class="gc-amounts">
             @foreach (var p in Percents)
@@ -49,6 +89,7 @@
                 Take off @Off.ToString("C")
             </button>
         </div>
+        }
     </div>
 </div>
 
@@ -67,6 +108,19 @@
 
     /// <summary>(amount off, reason); (0, null) removes it.</summary>
     [Parameter] public EventCallback<(decimal Amount, string? Reason)> OnApply { get; set; }
+
+    /// <summary>A discount over the cashier's limit, for a manager to approve (amount off, reason).</summary>
+    [Parameter] public EventCallback<(decimal Amount, string? Reason)> OnNeedsApproval { get; set; }
+
+    /// <summary>On a line (not a return or gift card): its price can be changed. <see cref="UnitPrice"/> is the price each now.</summary>
+    [Parameter] public bool AllowPriceChange { get; set; }
+    [Parameter] public decimal UnitPrice { get; set; }
+
+    /// <summary>Cashiers may change prices without a manager (Manage → Promotions).</summary>
+    [Parameter] public bool CanChangePrice { get; set; }
+
+    /// <summary>(new price each, reason). The register asks a manager first unless <see cref="CanChangePrice"/>.</summary>
+    [Parameter] public EventCallback<(decimal Price, string Reason)> OnPriceChange { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
     private static readonly decimal[] Percents = { 5m, 10m, 15m, 20m, 25m };
@@ -75,6 +129,19 @@
     private bool _byAmount;
     private string _reason = "";
     private string? _message;
+    private bool _overLimit;
+    private bool _priceMode;
+    private decimal? _newPrice;
+
+    private static readonly string[] PriceReasons = { "Price match", "Shelf price different", "Marked down", "Price was wrong" };
+
+    private async Task ChangePriceAsync()
+    {
+        if (_newPrice is not { } price || price < 0) return;
+        await OnPriceChange.InvokeAsync((decimal.Round(price, 2, MidpointRounding.AwayFromZero), _reason.Trim()));
+    }
+
+    private Task AskManagerAsync() => OnNeedsApproval.InvokeAsync((Off, _reason.Trim()));
 
     private decimal Off => Math.Min(Full, decimal.Round(_byAmount ? _amount ?? 0m : Full * (_percent ?? 0m) / 100m, 2, MidpointRounding.AwayFromZero));
 
@@ -86,6 +153,7 @@
             _message = CashierMaxPercent <= 0
                 ? "Only a manager can give discounts."
                 : $"Cashiers can take off up to {CashierMaxPercent:0.#}%. A manager has to give more.";
+            _overLimit = true;
             return;
         }
         await OnApply.InvokeAsync((Off, _reason.Trim()));

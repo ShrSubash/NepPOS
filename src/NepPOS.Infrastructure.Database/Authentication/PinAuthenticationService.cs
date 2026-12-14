@@ -51,4 +51,24 @@ public sealed class PinAuthenticationService : IAuthenticationService
             return AuthenticationResult.Failure("Unable to sign in right now. Try again.");
         }
     }
+
+    public async Task<AuthenticationResult> AuthenticateByCardAsync(string code, CancellationToken cancellationToken = default)
+    {
+        if (StaffCards.Hash(code) is not { } hash)
+            return AuthenticationResult.Failure("That isn't a staff card.");
+        try
+        {
+            var employee = await _dbContext.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.CardHash == hash, cancellationToken);
+            if (employee is null)
+                return AuthenticationResult.Failure("This card isn't known here, or it has been replaced.");
+            return employee.IsActive
+                ? AuthenticationResult.Success(employee)
+                : AuthenticationResult.Failure($"{employee.FullName} can't sign in any more.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Card sign-in failed unexpectedly.");
+            return AuthenticationResult.Failure("Unable to sign in right now. Try again.");
+        }
+    }
 }

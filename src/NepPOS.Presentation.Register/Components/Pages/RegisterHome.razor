@@ -321,7 +321,17 @@
                         CashierMaxPercent="Settings.Discounts.CashierMaxPercent"
                         IsManager="@(Session.Employee?.Role >= EmployeeRole.Manager)"
                         Reasons="Settings.Discounts.Reasons"
-                        OnApply="ApplyDiscountAsync" OnClose="() => DiscountFor = null" />
+                        AllowPriceChange="@(target.Line is { IsReturn: false, GiftCardCode: null })"
+                        UnitPrice="@(target.Line?.UnitPrice ?? 0)"
+                        CanChangePrice="@(Settings.Discounts.CashierCanChangePrice || Session.Employee?.Role >= EmployeeRole.Manager)"
+                        OnApply="ApplyDiscountAsync" OnNeedsApproval="ApproveDiscount" OnPriceChange="ChangePrice"
+                        OnClose="() => DiscountFor = null" />
+    }
+
+    @* Last, so it sits over the window it approves for. *@
+    @if (ApprovalFor is { } approval)
+    {
+        <ManagerApprovalDialog What="@approval.What" OnApproved="ApprovedAsync" OnClose="() => ApprovalFor = null" />
     }
 
     @if (UnknownBarcode is { } unknown)
@@ -537,7 +547,58 @@
     private void OpenSaleDiscount() =>
         DiscountFor = ("Discount on the whole sale", GoodsFull, SaleDiscount, null);
 
-    private async Task ApplyDiscountAsync((decimal Amount, string? Reason) discount)
+    // ---- manager approval (their staff card or PIN), mid-sale ----
+
+    /// <summary>What's waiting for a manager, and what to do once one approves (with who approved).</summary>
+    private (string What, Func<Employee, Task> Then)? ApprovalFor;
+
+    /// <summary>Does it now when the person signed in is a manager or owner; otherwise asks a manager first.</summary>
+    private async Task WithManagerAsync(string what, bool needed, Func<Employee?, Task> then)
+    {
+        if (!needed || Session.Employee?.Role >= EmployeeRole.Manager)
+            await then(null);
+        else
+            ApprovalFor = (what, approver => then(approver));
+    }
+
+    private async Task ApprovedAsync(Employee approver)
+    {
+        if (ApprovalFor is not { } approval) return;
+        ApprovalFor = null;
+        await Journal.WriteAsync(JournalEventType.ManagerApproved,
+            $"{approver.FullName} approved for {Session.Employee?.FullName}: {approval.What}");
+        await approval.Then(approver);
+    }
+
+    private static string By(Employee? approver) => approver is null ? "" : $", approved by {approver.FullName}";
+
+    private void ApproveDiscount((decimal Amount, string? Reason) discount)
+    {
+        if (DiscountFor is not { } target) return;
+        var on = target.Line is null ? "the sale" : target.Line.Name;
+        ApprovalFor = ($"{discount.Amount:C} off {on} ({discount.Reason})", approver => ApplyDiscountAsync(discount, approver));
+    }
+
+    /// <summary>A new price for one line (each), journalled with the old price, the reason and who approved.</summary>
+    private async Task ChangePrice((decimal Price, string Reason) change)
+    {
+        if (DiscountFor is not { Line: { } line }) return;
+        var what = $"Price of {line.Name} from {line.UnitPrice:C} to {change.Price:C} ({change.Reason})";
+        await WithManagerAsync(what, !Settings.Discounts.CashierCanChangePrice, async approver =>
+        {
+            var old = line.UnitPrice;
+            line.UnitPrice = change.Price;
+            line.ManualDiscount = Math.Min(line.ManualDiscount, line.Total);   // a discount never more than the new line
+            DiscountFor = null;
+            await Journal.WriteAsync(JournalEventType.PriceChanged,
+                $"{line.Name}: price {old:C} → {change.Price:C} each ({change.Reason}) by {Session.Employee?.FullName}{By(approver)}",
+                amount: (change.Price - old) * line.Quantity);
+        });
+    }
+
+    private Task ApplyDiscountAsync((decimal Amount, string? Reason) discount) => ApplyDiscountAsync(discount, null);
+
+    private async Task ApplyDiscountAsync((decimal Amount, string? Reason) discount, Employee? approver)
     {
         if (DiscountFor is not { } target) return;
         if (target.Line is { } line)
@@ -548,7 +609,7 @@
 
         if (discount.Amount > 0)
             await Journal.WriteAsync(JournalEventType.DiscountGiven,
-                $"{discount.Amount:C} off {(target.Line is null ? "the sale" : target.Line.Name)} ({discount.Reason}) by {Session.Employee?.FullName}",
+                $"{discount.Amount:C} off {(target.Line is null ? "the sale" : target.Line.Name)} ({discount.Reason}) by {Session.Employee?.FullName}{By(approver)}",
                 amount: discount.Amount);
     }
 
@@ -1105,10 +1166,12 @@
     private void CancelCharge() => ActiveSale = null;
 
     // Opens the drawer without a sale (change for the till etc.) — always journalled, like legacy NOSALE.
-    private async Task NoSaleAsync()
-    {
-        if (ActiveSale is not null) return;
+    private Task NoSaleAsync() =>
+        ActiveSale is not null ? Task.CompletedTask
+            : WithManagerAsync("Open the drawer without a sale (No sale)", Settings.Discounts.NoSaleNeedsManager, OpenDrawerNoSaleAsync);
 
+    private async Task OpenDrawerNoSaleAsync(Employee? approver)
+    {
         var result = await Hardware.OpenCashDrawerAsync();
         if (!result.Succeeded)
         {
@@ -1117,7 +1180,7 @@
         }
 
         ScanError = null;
-        await Journal.WriteAsync(JournalEventType.NoSale, $"No sale - drawer opened by {Session.Employee?.FullName}");
+        await Journal.WriteAsync(JournalEventType.NoSale, $"No sale - drawer opened by {Session.Employee?.FullName}{By(approver)}");
     }
 
     private async Task SignOutAsync()
@@ -1158,7 +1221,12 @@
             $"{(line.IsReturn ? "Return of " : "")}{line.Name} x1 removed ({Math.Max(0, line.Quantity)} left)", amount: line.UnitPrice);
     }
 
-    private async Task VoidCartAsync()
+    private Task VoidCartAsync() =>
+        CartLines.Count == 0 ? Task.CompletedTask
+            : WithManagerAsync($"Void this sale ({GrandTotal:C}, {CartLines.Count} line{(CartLines.Count == 1 ? "" : "s")})",
+                Settings.Discounts.VoidNeedsManager, VoidCartNowAsync);
+
+    private async Task VoidCartNowAsync(Employee? approver)
     {
         if (CartLines.Count == 0) return;
 
@@ -1170,7 +1238,7 @@
         (SaleDiscount, SaleDiscountReason) = (0, null);
         (SurchargeOff, SurchargeOn) = (false, false);
 
-        await Journal.WriteAsync(JournalEventType.SaleVoided, $"Cart voided: {items}", amount: total);
+        await Journal.WriteAsync(JournalEventType.SaleVoided, $"Cart voided: {items}{By(approver)}", amount: total);
     }
 
     private void OpenScanKeyboard()
@@ -1283,7 +1351,7 @@
     [JSInvokable]
     public async Task OnScanned(string code)
     {
-        if (string.IsNullOrWhiteSpace(code) || Paying || ShowReturn || ShowGiftCard || ShowRecall || ShowCustomer
+        if (string.IsNullOrWhiteSpace(code) || Paying || ShowReturn || ShowGiftCard || ShowRecall || ShowCustomer || ApprovalFor is not null
             || DiscountFor is not null || UnknownBarcode is not null || Keyboard.IsVisible)
             return;
         await InvokeAsync(async () =>
@@ -1327,7 +1395,8 @@
         public required string Key { get; init; }
         public required string Sku { get; init; }
         public required string Name { get; init; }
-        public required decimal UnitPrice { get; init; }
+        /// <summary>Price each; a manager (or a cashier, if allowed) can change it on the sale.</summary>
+        public required decimal UnitPrice { get; set; }
 
         /// <summary>Singles per item: 1, or 6 for a 6-pack. Stock goes down by Quantity × PackUnits.</summary>
         public required int PackUnits { get; init; }
