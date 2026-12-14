@@ -472,6 +472,31 @@ public sealed class SharedDataStore : ISharedDataStore
         return true;
     }
 
+    public async Task<IReadOnlyList<Guid>> OpenOrderIdsAsync(CancellationToken cancellationToken = default) =>
+        await _db.WebOrders.AsNoTracking()
+            .Where(o => o.Status == WebOrderStatus.Placed || o.Status == WebOrderStatus.Picking || o.Status == WebOrderStatus.Ready)
+            .OrderBy(o => o.PlacedUtc)
+            .Select(o => o.Id)
+            .Take(NepPOS.Contracts.Orders.OrderStatusesRequest.MaxOrders)
+            .ToListAsync(cancellationToken);
+
+    public async Task<int> CatchUpOrdersAsync(IReadOnlyList<WebOrderStatusV1> statuses, CancellationToken cancellationToken = default)
+    {
+        var changed = 0;
+        foreach (var status in statuses ?? Array.Empty<WebOrderStatusV1>())
+        {
+            // Placed → Completed directly (picked and finished elsewhere) is fine: it just isn't open here any more.
+            // Delivered only follows Completed, so a delivered order is first marked Completed.
+            if (status.Status == WebOrderStatuses.Delivered && await ApplyOrderStatusAsync(status with { Status = WebOrderStatuses.Completed }, cancellationToken))
+                changed++;
+            if (await ApplyOrderStatusAsync(status, cancellationToken))
+                changed++;
+        }
+        if (changed > 0)
+            await _db.SaveChangesAsync(cancellationToken);
+        return changed;
+    }
+
     /// <summary>Another register (or the website, for a cancel) moved an order on. A finished order never reopens.</summary>
     private async Task<bool> ApplyOrderStatusAsync(WebOrderStatusV1 s, CancellationToken cancellationToken)
     {

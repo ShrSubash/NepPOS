@@ -23,6 +23,7 @@ public static class RegisterEndpoints
         signedIn.MapGet("/sync/shared", SharedAsync);
         signedIn.MapGet("/sync/stores", StoresAsync);
         signedIn.MapGet("/sync/sales/find", FindSaleAsync);
+        signedIn.MapPost("/sync/orders/statuses", OrderStatusesAsync);
         signedIn.MapProductImageUpload();
     }
 
@@ -93,6 +94,29 @@ public static class RegisterEndpoints
             try { return JsonSerializer.Deserialize<T>(json, SyncJson.Options); }
             catch (JsonException) { return null; }
         }
+    }
+
+    /// <summary>
+    /// Where the caller's store's website orders are now (only those that have moved on from Placed), for the ids it still
+    /// has open: a register that missed a status catches up here.
+    /// </summary>
+    internal static async Task<IResult> OrderStatusesAsync(NepPOS.Contracts.Orders.OrderStatusesRequest request, HttpContext http,
+        HeadOfficeDbContext db, CancellationToken ct)
+    {
+        var caller = RegisterIdentity.From(http.User);
+        var ids = (request?.OrderIds ?? Array.Empty<Guid>()).Distinct().Take(NepPOS.Contracts.Orders.OrderStatusesRequest.MaxOrders).ToList();
+        if (ids.Count == 0)
+            return Results.Ok(Array.Empty<NepPOS.Contracts.Orders.WebOrderStatusV1>());
+
+        var rows = await db.WebOrders.AsNoTracking()
+            .Where(o => o.TenantId == caller.TenantId && o.StoreId == caller.StoreId && ids.Contains(o.OrderId)
+                        && o.Status != NepPOS.Contracts.Orders.WebOrderStatuses.Placed)
+            .ToListAsync(ct);
+        return Results.Ok(rows.Select(o => new NepPOS.Contracts.Orders.WebOrderStatusV1(o.OrderId, o.Status,
+                DateTime.SpecifyKind(o.UpdatedUtc, DateTimeKind.Utc),
+                o.PickedJson is null ? null : JsonSerializer.Deserialize<List<NepPOS.Contracts.Orders.WebOrderPickedV1>>(o.PickedJson, SyncJson.Options),
+                o.FinalTotal, o.RefundDue, o.InvoiceNumber, o.Note))
+            .ToList());
     }
 
     /// <summary>The register part of a receipt code: "REG-002" → "002" (letters when it has no digits), as the register prints it.</summary>

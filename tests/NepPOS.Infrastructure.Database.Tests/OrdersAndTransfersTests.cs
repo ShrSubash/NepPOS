@@ -73,6 +73,35 @@ public class OrdersAndTransfersTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_till_that_heard_an_order_was_finished_before_the_order_catches_up_from_Head_Office()
+    {
+        var (done, sent, waiting) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        // A till joining later reads the other till's changes before the website's: the statuses find no order yet.
+        await ReceiveAsync(_optionsA, StoreA,
+            Shared(SyncEventTypes.OrderStatus, new WebOrderStatusV1(done, WebOrderStatuses.Completed, DateTime.UtcNow, InvoiceNumber: 12)),
+            Shared(SyncEventTypes.OrderPlaced, Order(done), fromWebsite: true),
+            Shared(SyncEventTypes.OrderPlaced, Order(sent) with { Reference = "ORD-1002" }, fromWebsite: true),
+            Shared(SyncEventTypes.OrderPlaced, Order(waiting) with { Reference = "ORD-1003" }, fromWebsite: true));
+
+        await using var db = new NepPosDbContext(_optionsA);
+        var store = new SharedDataStore(db, StoreA);
+        Assert.Equal(3, (await store.OpenOrderIdsAsync()).Count);   // wrongly waiting
+
+        // Head Office knows where they are now.
+        var changed = await store.CatchUpOrdersAsync(new[]
+        {
+            new WebOrderStatusV1(done, WebOrderStatuses.Completed, DateTime.UtcNow, InvoiceNumber: 12),
+            new WebOrderStatusV1(sent, WebOrderStatuses.Delivered, DateTime.UtcNow, InvoiceNumber: 13)
+        });
+
+        Assert.Equal(3, changed);
+        Assert.Equal(new[] { waiting }, await store.OpenOrderIdsAsync());
+        Assert.Equal(1, await new WebOrderService(db, StoreA).WaitingCountAsync());
+        var orders = await db.WebOrders.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.Status);
+        Assert.Equal((WebOrderStatus.Completed, WebOrderStatus.Delivered), (orders[done], orders[sent]));
+    }
+
+    [Fact]
     public async Task An_order_reaches_only_its_store_once()
     {
         var id = Guid.NewGuid();

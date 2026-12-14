@@ -124,6 +124,23 @@ public sealed class WebOrderApiTests : IDisposable
     }
 
     [Fact]
+    public async Task ARegister_CanAskWhereItsOpenOrdersAreNow()
+    {
+        var (storeId, register, website) = await BusinessAsync("Hamro Grocery");
+        var (done, waiting) = (Order(storeId), Order(storeId, Guid.NewGuid()) with { Reference = "ORD-1002" });
+        await PlaceAsync(website, done);
+        await PlaceAsync(website, waiting);
+        await SendAsync(register, StatusEvent(new WebOrderStatusV1(done.OrderId, WebOrderStatuses.Completed, DateTime.UtcNow, InvoiceNumber: 12, FinalTotal: 37.50m)));
+
+        var answer = await (await register.PostAsJsonAsync("/api/v1/sync/orders/statuses",
+            new OrderStatusesRequest(new[] { done.OrderId, waiting.OrderId, Guid.NewGuid() }), SyncJson.Options))
+            .Content.ReadFromJsonAsync<List<WebOrderStatusV1>>(SyncJson.Options);
+
+        var only = Assert.Single(answer!);   // still-Placed and unknown orders aren't listed
+        Assert.Equal((done.OrderId, WebOrderStatuses.Completed, 12L), (only.OrderId, only.Status, only.InvoiceNumber));
+    }
+
+    [Fact]
     public async Task PlacedOrder_ReachesTheRegisters_AndAResendIsHarmless()
     {
         var (storeId, register, website) = await BusinessAsync("Hamro Grocery");

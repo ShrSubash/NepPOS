@@ -69,6 +69,15 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
         return await SendAsync<FoundSaleResponse?>(message, cancellationToken, notFoundIsNull: true);
     }
 
+    public async Task<IReadOnlyList<NepPOS.Contracts.Orders.WebOrderStatusV1>> GetOrderStatusesAsync(HeadOfficeConnection connection,
+        IReadOnlyList<Guid> orderIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var message = Authorised(connection, HttpMethod.Post, "api/v1/sync/orders/statuses");
+        message.Content = JsonContent.Create(new NepPOS.Contracts.Orders.OrderStatusesRequest(orderIds), options: SyncJson.Options);
+        return await SendAsync<List<NepPOS.Contracts.Orders.WebOrderStatusV1>>(message, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>> GetStoresAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);

@@ -71,6 +71,15 @@ public sealed record WebOrderPickedV1(int Line, int Quantity);
 /// Version 1 of <c>order.status</c>. On <c>Completed</c>: what was picked, the final total, the invoice number and
 /// any <paramref name="RefundDue"/> (prepaid but not supplied) for the website to pay back.
 /// </summary>
+/// <summary>
+/// POST /api/v1/sync/orders/statuses (register key): the website orders a register still has open, so it can catch up
+/// on any it missed (e.g. a register set up later, which heard of an order being finished before it heard of the order).
+/// </summary>
+public sealed record OrderStatusesRequest(IReadOnlyList<Guid> OrderIds)
+{
+    public const int MaxOrders = 500;
+}
+
 public sealed record WebOrderStatusV1(
     Guid OrderId,
     string Status,
