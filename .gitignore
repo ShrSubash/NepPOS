@@ -494,3 +494,5 @@ src/NepPOS.HeadOffice.Api/headoffice.db*
 /releases/
 /publish-ho/
 /publish-portal/
+ho.tgz
+publish-ho/
