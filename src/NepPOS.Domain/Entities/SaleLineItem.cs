@@ -57,6 +57,20 @@ public sealed class SaleLineItem
     // EF Core requires a parameterless constructor for materialization.
     private SaleLineItem() { }
 
+    /// <summary>A line of a sale made on another register, with its id there, so a return here points at it.</summary>
+    public static SaleLineItem FromAnotherRegister(Guid id, string sku, string productName, int quantity, decimal unitPriceIncGst,
+        decimal gstRate, string? category, int? productId, int packUnits, decimal discount, string? giftCardCode)
+    {
+        // Built without the gift card and discount checks (the original register already made them), then given its id.
+        var line = new SaleLineItem(sku, productName, quantity, unitPriceIncGst, gstRate, category, productId, Math.Max(1, packUnits))
+        {
+            Id = id,
+            GiftCardCode = string.IsNullOrWhiteSpace(giftCardCode) ? null : giftCardCode.Trim().ToUpperInvariant(),
+            Discount = Math.Max(0, decimal.Round(discount, 2, MidpointRounding.AwayFromZero))
+        };
+        return line;
+    }
+
     public SaleLineItem(string sku, string productName, int quantity, decimal unitPriceIncGst, decimal gstRate, string? category = null,
         int? productId = null, int packUnits = 1, Guid? returnOfLineId = null, string? returnReason = null, bool restock = true,
         string? giftCardCode = null, decimal discount = 0, string? discountReason = null)

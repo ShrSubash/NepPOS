@@ -60,6 +60,15 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
                 $"api/v1/sync/shared?after={Math.Max(0, after.Registers)}&afterWeb={Math.Max(0, after.Website)}"), cancellationToken);
     }
 
+    public async Task<FoundSaleResponse?> FindSaleAsync(HeadOfficeConnection connection, string registerPart, long invoiceNumber,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var message = Authorised(connection, HttpMethod.Get,
+            $"api/v1/sync/sales/find?register={Uri.EscapeDataString(registerPart ?? "")}&invoice={invoiceNumber}");
+        return await SendAsync<FoundSaleResponse?>(message, cancellationToken, notFoundIsNull: true);
+    }
+
     public async Task<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>> GetStoresAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -96,7 +105,8 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
         return new Uri(root, path);
     }
 
-    private async Task<T> SendAsync<T>(HttpRequestMessage message, CancellationToken cancellationToken)
+    /// <param name="notFoundIsNull">A 404 is an answer ("no such thing"), not a refusal: returns default.</param>
+    private async Task<T> SendAsync<T>(HttpRequestMessage message, CancellationToken cancellationToken, bool notFoundIsNull = false)
     {
         HttpResponseMessage response;
         try
@@ -120,6 +130,8 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
             if ((int)response.StatusCode >= 500 || response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
                 throw new HeadOfficeException(HeadOfficeProblem.Unreachable, $"Head Office is having a problem ({(int)response.StatusCode}). It will be tried again.");
 
+            if (notFoundIsNull && response.StatusCode == HttpStatusCode.NotFound)
+                return default!;
             if (!response.IsSuccessStatusCode)
                 throw new HeadOfficeException(HeadOfficeProblem.Refused, await ProblemDetailAsync(response, cancellationToken));
 

@@ -84,6 +84,28 @@ public sealed class SaleTransaction
     // EF Core requires a parameterless constructor for materialization.
     private SaleTransaction() { }
 
+    /// <summary>
+    /// A completed sale made on another register, rebuilt from what Head Office holds, only so items can be returned
+    /// from it here. It is never saved on this register.
+    /// </summary>
+    public static SaleTransaction FromAnotherRegister(Guid id, long invoiceNumber, string storeId, string registerId,
+        DateTimeOffset createdAtUtc, string? employeeName, IEnumerable<SaleLineItem> lines, IEnumerable<SalePayment> payments,
+        decimal cashRounding, Guid? customerId)
+    {
+        var sale = new SaleTransaction(storeId, registerId, null, employeeName)
+        {
+            Id = id,
+            CreatedAtUtc = createdAtUtc,
+            CustomerId = customerId
+        };
+        sale._lineItems.AddRange(lines);
+        sale._payments.AddRange(payments);
+        sale.CashRounding = cashRounding;
+        sale.InvoiceNumber = invoiceNumber;
+        sale.Status = SaleTransactionStatus.Completed;
+        return sale;
+    }
+
     public SaleTransaction(string storeId, string registerId, int? employeeId = null, string? employeeName = null)
     {
         if (string.IsNullOrWhiteSpace(storeId))

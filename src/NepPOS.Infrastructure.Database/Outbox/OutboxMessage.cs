@@ -51,7 +51,8 @@ public sealed class OutboxMessage
     }
 
     /// <summary>The <c>sale.completed</c> event for a completed sale.</summary>
-    public static OutboxMessage SaleCompleted(SaleTransaction sale)
+    /// <param name="productIds">This register's product numbers → their ids across systems, so another register can restock a return.</param>
+    public static OutboxMessage SaleCompleted(SaleTransaction sale, IReadOnlyDictionary<int, Guid>? productIds = null)
     {
         ArgumentNullException.ThrowIfNull(sale);
         if (sale.Status != SaleTransactionStatus.Completed || sale.InvoiceNumber is not { } invoiceNumber)
@@ -70,14 +71,21 @@ public sealed class OutboxMessage
             sale.CashRounding,
             sale.LineItems
                 .Select(li => new SaleLineV1(li.Sku, li.ProductName, li.Category, li.Quantity,
-                    li.UnitPriceIncGst, li.GstRate, Cents(li.LineTotalIncGst)))
+                    li.UnitPriceIncGst, li.GstRate, Cents(li.LineTotalIncGst),
+                    LineId: li.Id,
+                    ProductId: li.ProductId is { } id && productIds is not null && productIds.TryGetValue(id, out var syncId) ? syncId : null,
+                    PackUnits: li.PackUnits,
+                    Discount: li.Discount,
+                    GiftCardCode: li.GiftCardCode,
+                    ReturnOfLineId: li.ReturnOfLineId))
                 .ToList(),
             sale.Payments
                 .Select(p => new SalePaymentV1(p.TenderType.ToString(), p.Amount, p.Tendered, p.Change,
-                    p.AuthCode, p.CardType, p.MaskedPan, p.TenderName))
+                    p.AuthCode, p.CardType, p.MaskedPan, p.TenderName, p.Reference))
                 .ToList(),
             sale.ReturnOfInvoice,
-            sale.CustomerId);
+            sale.CustomerId,
+            sale.ReturnOfSaleId);
 
         return new OutboxMessage(SyncEventTypes.SaleCompleted, SaleCompletedV1.Version,
             sale.StoreId, sale.RegisterId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));

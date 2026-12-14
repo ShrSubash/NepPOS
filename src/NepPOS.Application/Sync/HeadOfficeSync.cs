@@ -63,6 +63,13 @@ public interface IHeadOfficeClient
     Task<SharedEventsResponse> GetSharedAsync(HeadOfficeConnection connection, SharedCursor after, CancellationToken cancellationToken = default) =>
         Task.FromResult(new SharedEventsResponse(Array.Empty<SharedEvent>(), after.Registers, false, after.Website));
 
+    /// <summary>
+    /// A sale made on another register of the business, by its receipt's register part ("002") and invoice number, with
+    /// what has come back from it on every register (GET /api/v1/sync/sales/find). Null when Head Office has no such sale.
+    /// </summary>
+    Task<FoundSaleResponse?> FindSaleAsync(HeadOfficeConnection connection, string registerPart, long invoiceNumber,
+        CancellationToken cancellationToken = default) => Task.FromResult<FoundSaleResponse?>(null);
+
     /// <summary>The owner's stores (GET /api/v1/sync/stores), for sending transfers.</summary>
     Task<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>> GetStoresAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>>(Array.Empty<NepPOS.Contracts.Orders.StoreRef>());
