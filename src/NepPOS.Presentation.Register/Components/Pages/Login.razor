@@ -9,12 +9,25 @@
 @inject IJournal Journal
 @inject CurrentUserSession Session
 @inject NavigationManager Nav
+@inject NepPOS.Application.Hardware.IRegisterSettingsStore SettingsStore
 
 <div class="login-shell">
     <div class="login-card">
         <div class="brand">
-            <img class="brand-logo" src="images/neppos-logo-full.svg" alt="NepPOS" />
-            <p class="subtitle">Register Sign In</p>
+            @* The shop's own logo when it has set one (Manage → Receipt & store), otherwise NepPOS's. *@
+            @if (StoreLogo is not null)
+            {
+                <img class="brand-logo store" src="@StoreLogo" alt="@StoreName" />
+                @if (!string.IsNullOrWhiteSpace(StoreName))
+                {
+                    <p class="store-name">@StoreName</p>
+                }
+            }
+            else
+            {
+                <img class="brand-logo" src="images/neppos-logo-full.svg" alt="NepPOS" />
+            }
+            <p class="subtitle">Sign in</p>
         </div>
 
         @if (NeedsOwner)
@@ -75,6 +88,10 @@
             <p class="pin-hint">You can also type your PIN on the keyboard and press Enter.</p>
         </div>
         }
+        @if (StoreLogo is not null)
+        {
+            <div class="powered"><img src="images/neppos-logo.svg" alt="" /> Powered by NepPOS</div>
+        }
     </div>
 </div>
 
@@ -97,8 +114,15 @@
     private string OwnerPin = "";
     private string OwnerPin2 = "";
 
+    private string? StoreLogo;
+    private string? StoreName;
+
     protected override async Task OnInitializedAsync()
     {
+        StoreLogo = StoreLogoFile.LoadDataUrl();
+        try { StoreName = SettingsStore.Load().Store.BusinessName; }
+        catch (Exception) { StoreName = null; }
+
         NeedsOwner = await StaffService.NeedsFirstOwnerAsync();
     }
 

@@ -165,3 +165,25 @@ img.brand-mark { object-fit: contain; padding: 0; background: none; }
 
 /* The full NepPOS logo (map of Nepal and the name) on a white tile. */
 .brand-logo { display: block; width: 220px; max-width: 70%; margin: 0 auto 0.5rem; padding: 10px 14px; border-radius: 16px; background: #fff; }
+
+/* The shop's own logo: shown as it is, on white, with the shop's name and a small "Powered by NepPOS". */
+.brand-logo.store { max-height: 140px; width: auto; max-width: 80%; object-fit: contain; }
+
+.store-name {
+    margin: 0.35rem 0 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #fff;
+}
+
+.powered {
+    margin-top: 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    font-size: 0.75rem;
+    color: #8fa3cc;
+}
+
+    .powered img { width: 18px; height: 18px; }
