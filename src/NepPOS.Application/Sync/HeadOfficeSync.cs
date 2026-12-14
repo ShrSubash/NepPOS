@@ -76,6 +76,15 @@ public interface IHeadOfficeClient
 }
 
 /// <summary>
+/// Once per register: queues every product and staff member so the store's other tills get the full list
+/// (the first time this version runs). Returns true when it queued them.
+/// </summary>
+public interface ITillSharingStarter
+{
+    Task<bool> SendEverythingOnceAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Puts stock levels that changed since they were last sent into the outbox (a <c>stock.changed</c> event per product),
 /// so Head Office (and the website) know what's on the shelf. Run before sending the outbox.
 /// </summary>

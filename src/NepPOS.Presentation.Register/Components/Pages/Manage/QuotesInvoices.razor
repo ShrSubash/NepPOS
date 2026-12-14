@@ -161,10 +161,21 @@ else
                             <label>Email it to<input @bind="Edit.CustomerEmail" placeholder="customer@example.com" /></label>
                             <label>Their reference (order or job no.)<input @bind="Edit.Reference" /></label>
                             <label>Address<input @bind="Edit.CustomerAddress" /></label>
-                            <span></span>
+                            <label>Their ABN (printed under the address)<input @bind="Edit.CustomerAbn" maxlength="20" placeholder="12 345 678 901" /></label>
                             <label>@(Kind == BillingKind.Quote ? "Quote date" : "Invoice date")<input type="date" value="@Edit.IssueDate.ToString("yyyy-MM-dd")" @onchange="IssueDateChanged" /></label>
                             <label>@(Kind == BillingKind.Quote ? "Valid until" : "Due date")<input type="date" value="@Edit.DueDate.ToString("yyyy-MM-dd")" @onchange="DueDateChanged" /></label>
                         </div>
+                        @if (Kind == BillingKind.Invoice)
+                        {
+                            <div class="due-picks">
+                                @foreach (var (label, date) in BillingRules.DueDateOptions(Edit.IssueDate, CustomerTerms))
+                                {
+                                    <button type="button" class="chip small @(Edit.DueDate == date ? "on" : "")" @onclick="() => Edit.DueDate = date">
+                                        @label <span class="due-date">@date.ToString("d MMM")</span>
+                                    </button>
+                                }
+                            </div>
+                        }
                     }
                     else
                     {
@@ -221,13 +232,18 @@ else
                                 }
                             </tbody>
                         </table>
+                        @* Same order as the printed document: subtotal, the GST in it, total, then what's paid and due. *@
                         <div class="gc-totals">
-                            <span>GST included: @Edit.Gst.ToString("C")</span>
+                            <span>Subtotal @Edit.Total.ToString("C")</span>
+                            <span>Includes GST @Edit.Gst.ToString("C")</span>
                             <span class="bl-total">Total <strong>@Edit.Total.ToString("C")</strong></span>
-                            @if (Edit.AmountPaid > 0)
+                            @if (Edit.Kind == BillingKind.Invoice)
                             {
-                                <span>Paid @Edit.AmountPaid.ToString("C")</span>
-                                <span class="bl-total">Owing <strong>@Edit.Outstanding.ToString("C")</strong></span>
+                                @if (Edit.AmountPaid > 0)
+                                {
+                                    <span>Less amount paid @Edit.AmountPaid.ToString("C")</span>
+                                }
+                                <span class="bl-total">Amount due <strong>@((Edit.Status == BillingStatus.Void ? 0m : Math.Max(0m, Edit.Total - Edit.AmountPaid)).ToString("C"))</strong></span>
                             }
                         </div>
                     }
@@ -352,7 +368,7 @@ else
     private string? CustomerTerm;
     private bool CustomerSearched;
     private List<Customer> FoundCustomers = new();
-    private int CustomerTerms = 30;
+    private int CustomerTerms;   // the customer's payment terms in days (0 = due on the invoice date)
 
     private List<Product> AllProducts = new();
     private string? ProductTerm;
@@ -439,9 +455,11 @@ else
         {
             Kind = Kind,
             IssueDate = Today,
-            DueDate = Kind == BillingKind.Quote ? BillingRules.QuoteValidUntil(Today, settings.QuoteValidDays) : BillingRules.InvoiceDue(Today, 30)
+            // An invoice is due on its date until a customer with terms is chosen.
+            DueDate = Kind == BillingKind.Quote ? BillingRules.QuoteValidUntil(Today, settings.QuoteValidDays) : Today
         };
         CustomerTerm = null;
+        CustomerTerms = 0;
         FoundCustomers.Clear();
         CustomerSearched = false;
         Message = null;
@@ -487,6 +505,7 @@ else
         Edit.CustomerName = string.IsNullOrWhiteSpace(c.Company) ? c.Name : $"{c.Company} ({c.Name})";
         Edit.CustomerEmail = c.Email;
         Edit.CustomerAddress = c.Address;
+        Edit.CustomerAbn = c.Abn;
         CustomerTerms = c.TermsDays;
         if (Edit.Kind == BillingKind.Invoice)
             Edit.DueDate = BillingRules.InvoiceDue(Edit.IssueDate, CustomerTerms);

@@ -60,9 +60,17 @@ namespace NepPOS.Infrastructure.Database.Migrations.Workforce
                     b.Property<DateOnly?>("StartDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("SyncId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PinHash");
+
+                    b.HasIndex("SyncId");
 
                     b.ToTable("Employees");
                 });

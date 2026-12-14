@@ -106,6 +106,29 @@ public sealed class SharedSyncApiTests : IDisposable
     }
 
     [Fact]
+    public async Task OtherRegisters_GetProductsStockAndStaff_SoTwoTillsInAStoreMatch()
+    {
+        var registers = await BusinessAsync("Nep Grocery", "REG-001", "REG-002");
+        var (a, b) = (registers[0], registers[1]);
+        var productId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        await SendAsync(a,
+            Event("REG-001", SyncEventTypes.ProductChanged, new ProductChangedV1(productId, "Fresh Milk 2L", "Dairy", 4.20m, "9300000000028", null,
+                false, true, Array.Empty<ProductVariantV1>(), IsGstFree: true, CostPrice: 2.90m)),
+            Event("REG-001", SyncEventTypes.StockChanged, new StockChangedV1(productId, 22m, -2m)),
+            Event("REG-001", SyncEventTypes.StaffChanged, new StaffChangedV1(Guid.NewGuid(), "Sita Rai", "hash", "salt", "Cashier", true,
+                null, null, null, null, null, now)));
+
+        var forB = await SharedAsync(b);
+        Assert.Equal(new[] { SyncEventTypes.ProductChanged, SyncEventTypes.StockChanged, SyncEventTypes.StaffChanged },
+            forB.Events.Select(e => e.Event.Type).ToArray());
+        var product = forB.Events[0].Event.Payload.Deserialize<ProductChangedV1>(SyncJson.Options)!;
+        Assert.Equal((true, 2.90m), (product.IsGstFree, product.CostPrice));
+        Assert.Equal(-2m, forB.Events[1].Event.Payload.Deserialize<StockChangedV1>(SyncJson.Options)!.Delta);
+    }
+
+    [Fact]
     public async Task AnotherBusiness_NeverSeesThem()
     {
         var mine = await BusinessAsync("Nep Grocery", "REG-001");

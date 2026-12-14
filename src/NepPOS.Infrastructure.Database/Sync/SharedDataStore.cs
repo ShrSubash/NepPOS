@@ -5,13 +5,16 @@ using NepPOS.Application.Sync;
 using NepPOS.Contracts.Orders;
 using NepPOS.Contracts.Sync;
 using NepPOS.Domain.Entities;
+using NepPOS.Domain.Enums;
 
 namespace NepPOS.Infrastructure.Database.Sync;
 
 /// <summary>
 /// Applies what the owner's other registers shared through Head Office: customers (the newest edit wins),
-/// account lines and gift card movements (added once each, by their event id). Everything in a batch and the
-/// cursor are saved together, so a batch is either fully applied or will simply be fetched again.
+/// account lines and gift card movements (added once each, by their event id), and from this store's other
+/// registers products (the latest change wins), stock movements (added) and staff (the newest edit wins).
+/// Everything in a batch and the cursor are saved together, so a batch is either fully applied or will simply be
+/// fetched again. Nothing applied here goes back into this register's outbox, so changes never echo.
 /// </summary>
 public sealed class SharedDataStore : ISharedDataStore
 {
@@ -23,13 +26,19 @@ public sealed class SharedDataStore : ISharedDataStore
 
     /// <param name="terminal">This register's store, so website orders and transfers for other stores are left alone.</param>
     private readonly NepPOS.Application.Catalog.IWebsiteCategoryStore? _websiteCategories;
+    private readonly WorkforceDbContext? _workforce;
+
+    /// <summary>This register's products by sync id, loaded once per batch when the first product or stock event arrives.</summary>
+    private Dictionary<Guid, Product>? _products;
 
     public SharedDataStore(NepPosDbContext db, RegisterTerminal? terminal = null,
-        NepPOS.Application.Catalog.IWebsiteCategoryStore? websiteCategories = null)
+        NepPOS.Application.Catalog.IWebsiteCategoryStore? websiteCategories = null,
+        WorkforceDbContext? workforce = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _terminal = terminal;
         _websiteCategories = websiteCategories;
+        _workforce = workforce;
     }
 
     public async Task<SharedCursor> GetCursorAsync(CancellationToken cancellationToken = default)
@@ -49,6 +58,9 @@ public sealed class SharedDataStore : ISharedDataStore
         {
             var e = shared.Event;
             var where = shared.FromWebsite ? "Website" : $"{e.StoreId} / {e.RegisterId}";
+            // Products, stock and staff belong to one store: another store's are left alone.
+            if (SyncEventTypes.SameStoreOnly.Contains(e.Type) && (shared.FromWebsite || !IsThisStore(e.StoreId)))
+                continue;
             try
             {
                 changed += e.Type switch
@@ -61,6 +73,9 @@ public sealed class SharedDataStore : ISharedDataStore
                     SyncEventTypes.TransferSent => await ApplyTransferSentAsync(Read<TransferSentV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.TransferReceived => await ApplyTransferReceivedAsync(Read<TransferReceivedV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.CategoriesChanged when shared.FromWebsite => ApplyWebsiteCategories(Read<CategoriesChangedV1>(e)) ? 1 : 0,
+                    SyncEventTypes.ProductChanged => await ApplyProductAsync(Read<ProductChangedV1>(e), where, cancellationToken) ? 1 : 0,
+                    SyncEventTypes.StockChanged => await ApplyStockAsync(Read<StockChangedV1>(e), where, e.OccurredAtUtc, cancellationToken) ? 1 : 0,
+                    SyncEventTypes.StaffChanged => await ApplyStaffAsync(Read<StaffChangedV1>(e), cancellationToken) ? 1 : 0,
                     _ => 0   // a newer kind of event this version doesn't know: skip it
                 };
             }
@@ -73,8 +88,207 @@ public sealed class SharedDataStore : ISharedDataStore
         await MoveCursorAsync(CursorName, next.Registers, cancellationToken);
         await MoveCursorAsync(WebsiteCursorName, next.Website, cancellationToken);
 
+        // Staff live in their own database: saved first, and safe to apply again if the save below fails
+        // (the newest edit wins, so a repeat changes nothing).
+        if (_workforce is not null && _workforce.ChangeTracker.HasChanges())
+            await _workforce.SaveChangesAsync(cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return changed;
+    }
+
+    // ---- products, stock and staff from this store's other registers ----
+
+    private async Task<Dictionary<Guid, Product>> ProductsAsync(CancellationToken cancellationToken) =>
+        _products ??= (await _db.Products.ToListAsync(cancellationToken))
+            .Where(p => p.SyncId != Guid.Empty)
+            .GroupBy(p => p.SyncId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+    /// <summary>
+    /// Another register added or changed a product: the same here. A product this register doesn't know, whose
+    /// barcode or PLU it already has on a product of its own, is skipped (no two products with one barcode).
+    /// </summary>
+    private async Task<bool> ApplyProductAsync(ProductChangedV1 p, string where, CancellationToken cancellationToken)
+    {
+        if (p.ProductId == Guid.Empty || string.IsNullOrWhiteSpace(p.Name))
+            return false;
+
+        var products = await ProductsAsync(cancellationToken);
+        if (!products.TryGetValue(p.ProductId, out var product))
+        {
+            var barcode = Cut(p.Barcode, 50);
+            var plu = Cut(p.Plu, 50);
+            if ((barcode is not null && products.Values.Any(x => string.Equals(x.Barcode, barcode, StringComparison.OrdinalIgnoreCase))) ||
+                (plu is not null && products.Values.Any(x => string.Equals(x.Plu, plu, StringComparison.OrdinalIgnoreCase))))
+                return false;
+
+            // New here. Its stock arrives with the next stock events; 0 until then, and nothing to send back.
+            product = new Product { SyncId = p.ProductId, StockOnHand = 0, StockSent = 0 };
+            _db.Products.Add(product);
+            products[p.ProductId] = product;
+        }
+
+        product.Name = p.Name.Trim();
+        product.Category = (p.Category ?? "").Trim();
+        product.Price = p.Price;
+        product.Barcode = Cut(p.Barcode, 50);
+        product.Plu = Cut(p.Plu, 50);
+        product.EnableOnWebsite = p.EnableOnWebsite;
+        product.IsActive = p.IsActive;
+        // Older registers don't send these: keep what's here.
+        if (p.IsGstFree is { } gstFree) product.IsGstFree = gstFree;
+        if (p.CostPrice is not null) product.CostPrice = p.CostPrice;
+        if (p.LastCost is not null) product.LastCost = p.LastCost;
+        if (p.PointsPerUnit is { } points) product.PointsPerUnit = points;
+        if (p.ReorderPoint is not null) product.ReorderPoint = p.ReorderPoint;
+        if (p.ReorderQuantity is not null) product.ReorderQuantity = p.ReorderQuantity;
+        if (p.ImageUrl is not null) product.ImageUrl = Cut(p.ImageUrl, 500);
+
+        await ApplyPacksAsync(product, p, cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// Pack sizes are matched by type and size ("Pack x6"). One the other register no longer has is turned off here
+    /// rather than deleted, because past sales may point at it.
+    /// </summary>
+    private async Task ApplyPacksAsync(Product product, ProductChangedV1 p, CancellationToken cancellationToken)
+    {
+        var local = product.Id == 0
+            ? new List<ProductVariant>()
+            : await _db.ProductVariants.Where(v => v.ProductId == product.Id).ToListAsync(cancellationToken);
+        var incoming = p.Variants ?? Array.Empty<ProductVariantV1>();
+        var byKey = new Dictionary<string, ProductVariant>();
+
+        foreach (var v in incoming)
+        {
+            if (!Enum.TryParse<PackType>(v.PackType, ignoreCase: true, out var type))
+                continue;
+            var key = ProductPackKey.For(type.ToString(), v.UnitQuantity);
+            var variant = local.FirstOrDefault(x => ProductPackKey.For(x.PackType.ToString(), x.UnitQuantity) == key);
+            if (variant is null)
+            {
+                variant = new ProductVariant { Product = product, PackType = type, UnitQuantity = v.UnitQuantity };
+                _db.ProductVariants.Add(variant);
+                local.Add(variant);
+            }
+            variant.Name = Cut(v.Name, 100);
+            variant.Barcode = Cut(v.Barcode, 50);
+            variant.Plu = Cut(v.Plu, 50);
+            variant.Price = v.Price;
+            variant.IsActive = v.IsActive;
+            byKey[key] = variant;
+        }
+        foreach (var gone in local.Where(x => !byKey.ContainsValue(x)))
+            gone.IsActive = false;
+
+        // Extra barcodes: only when the other register sent its list (null = keep this register's).
+        if (p.ExtraBarcodes is null && p.PackBarcodes is null)
+            return;
+        var wanted = (p.ExtraBarcodes ?? Array.Empty<string>()).Select(code => (Code: code, Variant: (ProductVariant?)null))
+            .Concat((p.PackBarcodes ?? Array.Empty<PackBarcodeV1>())
+                .Where(b => b.Pack is not null && byKey.ContainsKey(b.Pack))
+                .Select(b => (b.Code, Variant: (ProductVariant?)byKey[b.Pack!])))
+            .Where(b => !string.IsNullOrWhiteSpace(b.Code))
+            .ToList();
+
+        var mine = product.Id == 0
+            ? new List<ProductBarcode>()
+            : await _db.ProductBarcodes.Where(b => b.ProductId == product.Id).ToListAsync(cancellationToken);
+        var wantedKeys = wanted.Select(w => ProductBarcode.KeyFor(w.Code)).ToHashSet();
+        _db.ProductBarcodes.RemoveRange(mine.Where(b => !wantedKeys.Contains(b.LookupKey)));
+        foreach (var (code, variant) in wanted)
+        {
+            var key = ProductBarcode.KeyFor(code);
+            if (mine.Any(b => b.LookupKey == key) || _db.ProductBarcodes.Local.Any(b => b.LookupKey == key && b.Product != product))
+                continue;
+            // The same barcode on another product here: leave it there rather than break the unique index.
+            if (await _db.ProductBarcodes.AnyAsync(b => b.LookupKey == key && b.ProductId != product.Id, cancellationToken))
+                continue;
+            var added = new ProductBarcode { Product = product, Variant = variant, Code = code.Trim(), LookupKey = key };
+            _db.ProductBarcodes.Add(added);
+            mine.Add(added);
+        }
+    }
+
+    /// <summary>
+    /// Stock moved on another register of this store (a sale, a delivery, a count): the same movement here, so both
+    /// tills count it. The first level from a register (no delta) is taken as the starting level, keeping any
+    /// movement here that hasn't been sent yet.
+    /// </summary>
+    private async Task<bool> ApplyStockAsync(StockChangedV1 s, string where, DateTime occurredUtc, CancellationToken cancellationToken)
+    {
+        var products = await ProductsAsync(cancellationToken);
+        if (!products.TryGetValue(s.ProductId, out var product))
+            return false;
+
+        var at = DateTime.SpecifyKind(occurredUtc, DateTimeKind.Utc);
+        if (s.Delta is { } delta)
+        {
+            if (delta == 0)
+                return false;
+            _db.StockMovements.Add(product.MoveStock(StockMovementType.OtherRegister, delta, where, at));
+            // Moved here by the other register, so not this register's to send.
+            if (product.StockSent is { } sent)
+                product.StockSent = sent + delta;
+            return true;
+        }
+
+        var notSentHere = product.StockOnHand - (product.StockSent ?? product.StockOnHand);
+        var change = s.StockOnHand + notSentHere - product.StockOnHand;
+        if (change != 0)
+            _db.StockMovements.Add(product.MoveStock(StockMovementType.OtherRegister, change, where, at));
+        product.StockSent = s.StockOnHand;
+        return change != 0;
+    }
+
+    /// <summary>
+    /// A staff member added or changed on another register of this store (the newest edit wins). The same person set up on
+    /// two tills before they were linked (same name) becomes one: both keep the lower of the two ids, so they agree.
+    /// </summary>
+    private async Task<bool> ApplyStaffAsync(StaffChangedV1 s, CancellationToken cancellationToken)
+    {
+        if (_workforce is null || s.StaffId == Guid.Empty || string.IsNullOrWhiteSpace(s.FullName) ||
+            string.IsNullOrEmpty(s.PinHash) || string.IsNullOrEmpty(s.PinSalt) ||
+            !Enum.TryParse<EmployeeRole>(s.Role, ignoreCase: true, out var role) || !Enum.IsDefined(role))
+            return false;
+
+        var name = s.FullName.Trim();
+        var staff = await _workforce.Employees.ToListAsync(cancellationToken);
+        var employee = staff.FirstOrDefault(e => e.SyncId == s.StaffId)
+                       ?? staff.FirstOrDefault(e => string.Equals(e.FullName.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        var updated = DateTime.SpecifyKind(s.UpdatedUtc, DateTimeKind.Utc);
+
+        if (employee is null)
+        {
+            employee = new Employee { SyncId = s.StaffId };
+            _workforce.Employees.Add(employee);
+        }
+        else if (employee.SyncId != s.StaffId)
+        {
+            // One person, two ids: keep the lower, so this register and the other end up with the same one.
+            if (employee.SyncId == Guid.Empty || s.StaffId.CompareTo(employee.SyncId) < 0)
+                employee.SyncId = s.StaffId;
+            if (employee.UpdatedUtc >= updated)
+                return true;
+        }
+        else if (employee.UpdatedUtc >= updated)
+        {
+            return false;   // this register already has the same or a newer edit
+        }
+
+        employee.FullName = name.Length > 200 ? name[..200] : name;
+        employee.PinHash = s.PinHash;
+        employee.PinSalt = s.PinSalt;
+        employee.Role = role;
+        employee.IsActive = s.IsActive;
+        employee.Phone = Cut(s.Phone, 40);
+        employee.Email = Cut(s.Email, 200);
+        employee.StartDate = s.StartDate;
+        employee.HourlyRate = s.HourlyRate;
+        employee.Avatar = Cut(s.Avatar, 16);
+        employee.UpdatedUtc = updated;
+        return true;
     }
 
     /// <summary>The website's category list (the newest replaces the last), for the product editor.</summary>

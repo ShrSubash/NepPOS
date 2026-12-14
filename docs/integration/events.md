@@ -110,7 +110,7 @@ A line was written to the register's journal: sign-in and out, voids, removed li
 
 ## `product.changed` (version 1)
 
-A product was added, edited or deactivated at a register (Manage → PLU), or the owner pressed **Send all products** on the Head Office screen. The payload is the **whole product as it is now**, so the newest event is always enough. Cost price is never sent.
+A product was added, edited or deactivated at a register (Manage → PLU), or the owner pressed **Send all products** on the Head Office screen. The payload is the **whole product as it is now**, so the newest event is always enough. Cost price goes only to the store's other tills (see below), never to the website.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -170,6 +170,18 @@ About once a minute the register queues one event for each product whose stock o
 The website reads it with `GET /api/v1/stock/changes?storeId=…&after=N` (website key), paged exactly like the catalog: `levels` (`productId`, `stockOnHand`, `updatedAtUtc`, `changeNumber`), `next`, `more`. `after=0` returns every product's stock.
 
 Types: `NepPOS.Contracts.Sync.StockChangedV1`, `NepPOS.Contracts.Catalog` (`StockChanges`, `StockLevel`).
+
+## Shared between the registers of one store: products, stock and staff
+
+A store can run several tills (REG-001, REG-002…; each PC's number is set on Manage → Head Office before it connects). Head Office passes these on to the **other registers of the same store**; a register ignores them from another store:
+
+| Type | What the other tills do |
+| --- | --- |
+| `product.changed` | Add or update the product (by `productId`); the latest change wins. Extra fields for the tills only (null from older registers, then the till keeps its own): `isGstFree`, `costPrice`, `lastCost`, `pointsPerUnit`, `reorderPoint`, `reorderQuantity`, `imageUrl`, `extraBarcodes`, `packBarcodes` (`pack` = "Pack x6", `code`), and each variant's `name`. Head Office never gives these to the website. A product a till doesn't know, whose barcode or PLU it already has on its own product, is skipped (no two products with one barcode). |
+| `stock.changed` | `delta`: how much stock moved on the sending till since it last sent (sales, deliveries, counts). The others **add** it, so two tills selling the same product both count. No `delta` (the first send, or an older register) = a level to start from. |
+| `staff.changed` | `StaffChangedV1`: `staffId`, `fullName`, `pinHash` + `pinSalt` (the PIN never travels), `role`, `isActive`, phone, email, start date, hourly rate, avatar, `updatedUtc`. Newest edit wins. The same name set up on two tills before they were linked becomes one person: both keep the lower `staffId`. |
+
+Nothing a till applies goes back into its own outbox, so changes never echo. The first time a till runs this version it sends every product and staff member once, so the other tills get the full list.
 
 ## Shared between registers: customers, accounts and gift cards
 

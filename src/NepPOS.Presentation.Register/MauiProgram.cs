@@ -164,6 +164,7 @@ public static class MauiProgram
         builder.Services.AddScoped<NepPOS.Application.Promotions.IPromotionService, NepPOS.Infrastructure.Database.Promotions.PromotionService>();
         builder.Services.AddScoped<NepPOS.Application.Sales.IHeldSaleService, NepPOS.Infrastructure.Database.Sales.HeldSaleService>();
         builder.Services.AddScoped<IStockPublisher, NepPOS.Infrastructure.Database.Sync.StockPublisher>();
+        builder.Services.AddScoped<ITillSharingStarter, NepPOS.Infrastructure.Database.Sync.TillSharingStarter>();
         builder.Services.AddScoped<NepPOS.Application.Orders.IWebOrderService, NepPOS.Infrastructure.Database.Orders.WebOrderService>();
         builder.Services.AddScoped<NepPOS.Application.Orders.IStockTransferService, NepPOS.Infrastructure.Database.Orders.StockTransferService>();
         // EFTPOS: mx51 Spice running on this PC.

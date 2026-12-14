@@ -270,6 +270,7 @@ public sealed class NepPosDbContext : DbContext
             entity.Property(d => d.CustomerName).IsRequired().HasMaxLength(200);
             entity.Property(d => d.CustomerEmail).HasMaxLength(200);
             entity.Property(d => d.CustomerAddress).HasMaxLength(300);
+            entity.Property(d => d.CustomerAbn).HasMaxLength(20);
             entity.Property(d => d.Reference).HasMaxLength(100);
             entity.Property(d => d.Note).HasMaxLength(2000);
             entity.Property(d => d.AmountPaid).HasPrecision(18, 2);

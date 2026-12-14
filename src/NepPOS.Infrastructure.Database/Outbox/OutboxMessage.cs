@@ -103,8 +103,12 @@ public sealed class OutboxMessage
             entry.StoreId, entry.RegisterId, entry.OccurredAtUtc, JsonSerializer.Serialize(payload, SyncJson.Options));
     }
 
-    /// <summary>The <c>product.changed</c> event: the whole product as it is now, with its pack sizes.</summary>
-    public static OutboxMessage ProductChanged(Product product, IEnumerable<ProductVariant> variants, string storeId, string registerId)
+    /// <summary>
+    /// The <c>product.changed</c> event: the whole product as it is now, with its pack sizes.
+    /// <paramref name="barcodes"/>: its extra barcodes, when loaded (null = the other registers keep theirs).
+    /// </summary>
+    public static OutboxMessage ProductChanged(Product product, IEnumerable<ProductVariant> variants, string storeId, string registerId,
+        IEnumerable<ProductBarcode>? barcodes = null)
     {
         ArgumentNullException.ThrowIfNull(product);
         ArgumentNullException.ThrowIfNull(variants);
@@ -121,21 +125,54 @@ public sealed class OutboxMessage
             product.EnableOnWebsite,
             product.IsActive,
             variants
-                .Select(v => new ProductVariantV1(v.PackType.ToString(), Blank(v.Barcode), Blank(v.Plu), v.UnitQuantity, v.Price, v.IsActive))
-                .ToList());
+                .Select(v => new ProductVariantV1(v.PackType.ToString(), Blank(v.Barcode), Blank(v.Plu), v.UnitQuantity, v.Price, v.IsActive, Blank(v.Name)))
+                .ToList(),
+            IsGstFree: product.IsGstFree,
+            CostPrice: product.CostPrice,
+            LastCost: product.LastCost,
+            PointsPerUnit: product.PointsPerUnit,
+            ReorderPoint: product.ReorderPoint,
+            ReorderQuantity: product.ReorderQuantity,
+            ImageUrl: Blank(product.ImageUrl),
+            ExtraBarcodes: barcodes?.Where(b => b.VariantId is null).Select(b => b.Code).ToList(),
+            PackBarcodes: barcodes?.Where(b => b.Variant is not null || b.VariantId is not null)
+                .Select(b => new PackBarcodeV1(PackKey(b, variants), b.Code)).Where(b => b.Pack is not null).ToList());
 
         return new OutboxMessage(SyncEventTypes.ProductChanged, ProductChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
 
         static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        // A pack is known on every register by its type and size ("Pack x6"), not by this register's number.
+        static string? PackKey(ProductBarcode b, IEnumerable<ProductVariant> all)
+        {
+            var v = b.Variant ?? all.FirstOrDefault(x => x.Id == b.VariantId);
+            return v is null ? null : ProductPackKey.For(v.PackType.ToString(), v.UnitQuantity);
+        }
     }
 
-    /// <summary>The <c>stock.changed</c> event: a product's stock on hand at this store now (for the website).</summary>
-    public static OutboxMessage StockChanged(Product product, string storeId, string registerId)
+    /// <summary>
+    /// The <c>stock.changed</c> event: a product's stock on hand at this register now (for the website), and
+    /// <paramref name="delta"/>, how much it moved since last sent (for the store's other registers; null = first time).
+    /// </summary>
+    public static OutboxMessage StockChanged(Product product, string storeId, string registerId, decimal? delta = null)
     {
         ArgumentNullException.ThrowIfNull(product);
-        var payload = new StockChangedV1(product.SyncId, product.StockOnHand);
+        var payload = new StockChangedV1(product.SyncId, product.StockOnHand, delta);
         return new OutboxMessage(SyncEventTypes.StockChanged, StockChangedV1.Version,
+            storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
+    }
+
+    /// <summary>The <c>staff.changed</c> event: a staff member as they are now (the PIN only as its salted hash).</summary>
+    public static OutboxMessage StaffChanged(Employee employee, string storeId, string registerId)
+    {
+        ArgumentNullException.ThrowIfNull(employee);
+        if (employee.SyncId == Guid.Empty)
+            throw new InvalidOperationException("A staff member needs a SyncId before they are shared.");
+        var payload = new StaffChangedV1(employee.SyncId, employee.FullName, employee.PinHash, employee.PinSalt,
+            employee.Role.ToString(), employee.IsActive, employee.Phone, employee.Email, employee.StartDate,
+            employee.HourlyRate, employee.Avatar, DateTime.SpecifyKind(employee.UpdatedUtc, DateTimeKind.Utc));
+        return new OutboxMessage(SyncEventTypes.StaffChanged, StaffChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }
 

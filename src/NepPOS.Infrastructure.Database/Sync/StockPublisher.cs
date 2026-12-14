@@ -27,7 +27,9 @@ public sealed class StockPublisher : IStockPublisher
         var changed = products.Where(p => p.StockSent != p.StockOnHand).Take(Math.Clamp(max, 1, 5000)).ToList();
         foreach (var product in changed)
         {
-            _db.OutboxMessages.Add(OutboxMessage.StockChanged(product, _terminal.StoreId, _terminal.RegisterId));
+            // The movement since last sent, so the store's other tills add it (null the first time: a level to start from).
+            decimal? delta = product.StockSent is { } sent ? product.StockOnHand - sent : null;
+            _db.OutboxMessages.Add(OutboxMessage.StockChanged(product, _terminal.StoreId, _terminal.RegisterId, delta));
             product.StockSent = product.StockOnHand;
         }
         if (changed.Count > 0)

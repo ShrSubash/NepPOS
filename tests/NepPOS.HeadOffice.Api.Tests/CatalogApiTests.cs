@@ -87,6 +87,23 @@ public sealed class CatalogApiTests : IDisposable
     }
 
     [Fact]
+    public async Task CostPricesSentForTheOtherTills_NeverReachTheWebsite()
+    {
+        var (storeId, register, website) = await BusinessAsync("Nep Liquor");
+        var product = Guid.NewGuid();
+        await SendAsync(register, new SyncEvent(Guid.NewGuid(), SyncEventTypes.ProductChanged, 1, "STORE-001", "REG-001", ++_sequence, DateTime.UtcNow,
+            JsonSerializer.SerializeToElement(new ProductChangedV1(product, "Heineken 6-Pack", "Beer", 22m, "9300000000011", null, true, true,
+                Array.Empty<ProductVariantV1>(), IsGstFree: false, CostPrice: 15.37m, LastCost: 15.41m), SyncJson.Options)));
+
+        var json = await website.GetStringAsync($"/api/v1/catalog/changes?storeId={storeId}");
+
+        Assert.Contains("Heineken 6-Pack", json);
+        Assert.DoesNotContain("15.37", json);
+        Assert.DoesNotContain("15.41", json);
+        Assert.DoesNotContain("cost", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task AskingAfterTheLastChangeNumber_GivesOnlyWhatChangedSince()
     {
         var (storeId, register, website) = await BusinessAsync("Nep Liquor");

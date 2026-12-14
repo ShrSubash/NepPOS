@@ -65,7 +65,7 @@ public class ProductSyncTests : IDisposable
     }
 
     [Fact]
-    public async Task Create_SendsTheWholeProduct_ButNotCostPrice()
+    public async Task Create_SendsTheWholeProduct_WithCostForTheStoresOtherTills()
     {
         await using (var db = new NepPosDbContext(_options))
             await new ProductManagementService(db, Terminal).CreateAsync(new Product
@@ -80,8 +80,8 @@ public class ProductSyncTests : IDisposable
             (sent.Name, sent.Category, sent.Price, sent.Barcode, sent.EnableOnWebsite, sent.IsActive));
         Assert.Null(sent.Plu);      // a blank PLU is sent as "none"
 
-        await using var check = new NepPosDbContext(_options);
-        Assert.DoesNotContain("15.5", (await check.OutboxMessages.SingleAsync()).Payload);
+        // Cost goes to the store's other tills; Head Office never gives it to the website (CatalogApiTests).
+        Assert.Equal(15.50m, sent.CostPrice);
     }
 
     [Fact]

@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using NepPOS.Application.Abstractions;
 using NepPOS.Application.Authentication;
 using NepPOS.Domain.Entities;
 using NepPOS.Domain.Enums;
+
+using NepPOS.Infrastructure.Database.Outbox;
 
 namespace NepPOS.Infrastructure.Database.Authentication;
 
@@ -11,11 +14,63 @@ public sealed class StaffService : IStaffService
 {
     private readonly WorkforceDbContext _db;
     private readonly ILogger<StaffService> _logger;
+    private readonly NepPosDbContext? _register;
+    private readonly RegisterTerminal? _terminal;
 
-    public StaffService(WorkforceDbContext db, ILogger<StaffService> logger)
+    /// <param name="register">The register's database, for the <c>staff.changed</c> event that shares each change with the store's other tills.</param>
+    public StaffService(WorkforceDbContext db, ILogger<StaffService> logger, NepPosDbContext? register = null, RegisterTerminal? terminal = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _register = register;
+        _terminal = terminal;
+    }
+
+    /// <summary>Stamps the change (newest wins between tills). Call before saving.</summary>
+    private static void Touch(Employee employee)
+    {
+        if (employee.SyncId == Guid.Empty)
+            employee.SyncId = Guid.NewGuid();
+        employee.UpdatedUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Queues the change for the store's other tills. A separate database from staff, so it's saved after them; if this
+    /// fails the change is still made here, and goes with the next edit or the next full send.
+    /// </summary>
+    private async Task ShareAsync(Employee employee, CancellationToken cancellationToken)
+    {
+        if (_register is null || _terminal is null)
+            return;
+        try
+        {
+            _register.OutboxMessages.Add(OutboxMessage.StaffChanged(employee, _terminal.StoreId, _terminal.RegisterId));
+            await _register.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Couldn't queue staff member {Id} for the other tills", employee.Id);
+        }
+    }
+
+    /// <summary>Queues every staff member for the store's other tills (first link, or after an update): harmless to repeat.</summary>
+    public async Task<int> ShareAllAsync(CancellationToken cancellationToken = default)
+    {
+        if (_register is null || _terminal is null)
+            return 0;
+        var staff = await _db.Employees.ToListAsync(cancellationToken);
+        foreach (var employee in staff.Where(e => e.SyncId == Guid.Empty || e.UpdatedUtc == default))
+        {
+            if (employee.SyncId == Guid.Empty)
+                employee.SyncId = Guid.NewGuid();
+            if (employee.UpdatedUtc == default)
+                employee.UpdatedUtc = DateTime.UtcNow;
+        }
+        await _db.SaveChangesAsync(cancellationToken);
+        foreach (var employee in staff)
+            _register.OutboxMessages.Add(OutboxMessage.StaffChanged(employee, _terminal.StoreId, _terminal.RegisterId));
+        await _register.SaveChangesAsync(cancellationToken);
+        return staff.Count;
     }
 
     public async Task<IReadOnlyList<StaffMember>> ListAsync(CancellationToken cancellationToken = default)
@@ -54,8 +109,10 @@ public sealed class StaffService : IStaffService
         var name = fullName.Trim();
         var employee = new Employee { Role = role, PinHash = hash, PinSalt = salt, IsActive = true };
         Apply(employee, profile);
+        Touch(employee);
         _db.Employees.Add(employee);
         await _db.SaveChangesAsync(cancellationToken);
+        await ShareAsync(employee, cancellationToken);
 
         _logger.LogInformation("Staff member added: {Name} ({Role})", name, role);
         return StaffResult.Done($"{name} added. They can sign in with their PIN now.");
@@ -101,7 +158,9 @@ public sealed class StaffService : IStaffService
         Apply(employee, profile);
         employee.Role = role;
         employee.IsActive = isActive;
+        Touch(employee);
         await _db.SaveChangesAsync(cancellationToken);
+        await ShareAsync(employee, cancellationToken);
 
         _logger.LogInformation("Staff member {Id} saved: {Name} ({Role}, {State})", employee.Id, employee.FullName, role, isActive ? "active" : "off");
         return StaffResult.Done(isActive ? $"{employee.FullName} saved." : $"{employee.FullName} can no longer sign in. Their past sales stay in reports.");
@@ -124,7 +183,9 @@ public sealed class StaffService : IStaffService
             return StaffResult.Refused("Someone already uses that PIN. Choose another.");
 
         (employee.PinHash, employee.PinSalt) = PinHasher.Hash(pin);
+        Touch(employee);
         await _db.SaveChangesAsync(cancellationToken);
+        await ShareAsync(employee, cancellationToken);
 
         _logger.LogInformation("PIN changed for staff member {Id}", employee.Id);
         return StaffResult.Done($"PIN changed for {employee.FullName}.");
