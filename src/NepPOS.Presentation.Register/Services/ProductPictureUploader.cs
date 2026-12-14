@@ -44,7 +44,8 @@ public sealed class ProductPictureUploader
     public async Task<Result> SendAsync(Product product, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(product);
-        if (LocalFile(product) is not { } path)
+        // A picture that came from Head Office is already there: never sent back up.
+        if (LocalFile(product) is not { } path || ProductPictureFolders.IsDownloaded(path))
             return new Result(false, "");
         var connection = _connections.Load();
         if (connection is null)
@@ -72,7 +73,7 @@ public sealed class ProductPictureUploader
     {
         int sent = 0, failed = 0;
         string? problem = null;
-        foreach (var product in products.Where(p => p.IsActive && LocalFile(p) is not null))
+        foreach (var product in products.Where(p => p.IsActive && LocalFile(p) is { } file && !ProductPictureFolders.IsDownloaded(file)))
         {
             var result = await SendAsync(product, cancellationToken);
             if (result.Sent)

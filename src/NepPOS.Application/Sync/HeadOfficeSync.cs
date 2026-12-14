@@ -75,6 +75,15 @@ public interface IHeadOfficeClient
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<NepPOS.Contracts.Orders.WebOrderStatusV1>>(Array.Empty<NepPOS.Contracts.Orders.WebOrderStatusV1>());
 
+    /// <summary>Product pictures added or changed after <paramref name="after"/> (GET /api/v1/sync/images), oldest first.</summary>
+    Task<NepPOS.Contracts.Catalog.CatalogImageChanges> GetPictureChangesAsync(HeadOfficeConnection connection, long after,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new NepPOS.Contracts.Catalog.CatalogImageChanges(Array.Empty<NepPOS.Contracts.Catalog.CatalogImage>(), after, false));
+
+    /// <summary>One product's picture (GET /api/v1/sync/images/{productId}); null when it has none any more.</summary>
+    Task<byte[]?> DownloadPictureAsync(HeadOfficeConnection connection, Guid productId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<byte[]?>(null);
+
     /// <summary>The owner's stores (GET /api/v1/sync/stores), for sending transfers.</summary>
     Task<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>> GetStoresAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>>(Array.Empty<NepPOS.Contracts.Orders.StoreRef>());
@@ -85,6 +94,37 @@ public interface IHeadOfficeClient
     /// </summary>
     Task<bool> UploadProductImageAsync(HeadOfficeConnection connection, Guid productId, byte[] picture, string contentType,
         CancellationToken cancellationToken = default) => Task.FromResult(false);
+}
+
+/// <summary>
+/// Brings product pictures chosen on the business's other tills to this one (through Head Office), so a product shows
+/// the same picture everywhere. Returns how many it saved.
+/// </summary>
+public interface IProductPictureSync
+{
+    Task<int> PullAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>Where pictures that came from Head Office are kept on this PC (they are never sent back up).</summary>
+public static class ProductPictureFolders
+{
+    public static string FromHeadOffice => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NepPOS", "Pictures", "From Head Office");
+
+    /// <summary>True for a picture this till downloaded (not one chosen here).</summary>
+    public static bool IsDownloaded(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            var full = Path.GetFullPath(path.Trim().Trim('"'));
+            return full.StartsWith(Path.GetFullPath(FromHeadOffice) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>
