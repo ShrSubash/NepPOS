@@ -214,4 +214,25 @@ public sealed class MultiTillSharingTests : IDisposable
         await oneDb.DisposeAsync();
         await twoDb.DisposeAsync();
     }
+
+    [Fact]
+    public async Task A_till_updated_after_its_products_were_made_sends_them_once_with_their_stock()
+    {
+        // Made and counted before this version: stock already sent to the website, so nothing would move on its own.
+        await using (var db = new NepPosDbContext(_one.Options))
+        {
+            db.Products.Add(new Product { Name = "Wai Wai 5 Pack", Price = 3.50m, Barcode = "9300000000066", StockOnHand = 30, StockSent = 30 });
+            await db.SaveChangesAsync();
+            await using var staff = new WorkforceDbContext(_one.Staff);
+            var starter = new TillSharingStarter(db, Reg1, new StaffService(staff, NullLogger<StaffService>.Instance, db, Reg1));
+            Assert.True(await starter.SendEverythingOnceAsync());
+            Assert.False(await starter.SendEverythingOnceAsync());   // only once
+        }
+
+        await SyncAsync(_one, _two);
+        await SyncAsync(_two, _one);
+
+        Assert.Equal(30m, (await ProductAsync(_two, "9300000000066")).StockOnHand);
+        Assert.Equal(30m, (await ProductAsync(_one, "9300000000066")).StockOnHand);
+    }
 }
