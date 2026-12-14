@@ -254,7 +254,9 @@ public sealed class SharedDataStore : ISharedDataStore
             return false;
 
         var name = s.FullName.Trim();
-        var staff = await _workforce.Employees.ToListAsync(cancellationToken);
+        // Everyone here, including a person added by an earlier event in this same batch (not saved yet).
+        await _workforce.Employees.LoadAsync(cancellationToken);
+        var staff = _workforce.Employees.Local.ToList();
         var employee = staff.FirstOrDefault(e => e.SyncId == s.StaffId)
                        ?? staff.FirstOrDefault(e => string.Equals(e.FullName.Trim(), name, StringComparison.OrdinalIgnoreCase));
         var updated = DateTime.SpecifyKind(s.UpdatedUtc, DateTimeKind.Utc);
