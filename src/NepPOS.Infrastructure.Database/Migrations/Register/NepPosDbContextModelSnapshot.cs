@@ -33,6 +33,10 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CustomerAbn")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CustomerAddress")
                         .HasMaxLength(300)
                         .HasColumnType("TEXT");
