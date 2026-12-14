@@ -1,12 +1,12 @@
 ﻿/* Manage: one settings screen. Sidebar (grouped) + the page. Touch-sized targets (44px+). */
 
 .mg-shell {
-    --mg-ink: #14162b;
+    --mg-ink: #0b1f44;
     --mg-muted: #6b7090;
     --mg-line: #e6e8f0;
     --mg-bg: #f4f5f9;
     --mg-accent: #4f46e5;
-    --mg-accent-soft: #eef0ff;
+    --mg-accent-soft: #e8eef9;
     display: grid;
     grid-template-columns: 264px minmax(0, 1fr);
     height: calc(100vh / var(--z));
@@ -303,7 +303,7 @@
     padding: 0.5rem 1.4rem;
     border: 0;
     border-radius: 10px;
-    background: #14162b;
+    background: #0b1f44;
     color: #fff;
     font-weight: 600;
     cursor: pointer;

@@ -171,6 +171,12 @@ The website reads it with `GET /api/v1/stock/changes?storeId=…&after=N` (websi
 
 Types: `NepPOS.Contracts.Sync.StockChangedV1`, `NepPOS.Contracts.Catalog` (`StockChanges`, `StockLevel`).
 
+## Returns on any till: `GET /api/v1/sync/sales/find`
+
+A receipt's barcode ("RT002-19") names the register part and invoice number. A register that is handed a receipt from another register asks Head Office: `GET /api/v1/sync/sales/find?register=002&invoice=19` (register key) answers with that sale on any register of the business (the caller's store first), the store's name, and `returned`: every line brought back so far, on any register (`lineId`, `storeId`, `registerId`, `quantity`). 404 = no such sale.
+
+For this, `sale.completed` lines carry (from this version) `lineId`, `productId` (the product's id across systems, so the returning till restocks its own copy), `packUnits`, `discount`, `giftCardCode` and on a return `returnOfLineId`; the sale carries `returnOfSaleId`, and each payment its `reference` (the gift card or voucher code). Sales sent before that have no line ids, so they can only be returned on the register that made them.
+
 ## Shared between the registers of one store: products, stock and staff
 
 A store can run several tills (REG-001, REG-002…; each PC's number is set on Manage → Head Office before it connects). Head Office passes these on to the **other registers of the same store**; a register ignores them from another store:

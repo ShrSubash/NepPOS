@@ -11,7 +11,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 1rem 1.5rem;
-    background: #14162b;
+    background: #0b1f44;
     color: #fff;
 }
 
@@ -41,8 +41,8 @@
 }
 
 .add-btn {
-    background: linear-gradient(135deg, #6a5cff, #3ee0d8);
-    color: #0d0f22;
+    background: linear-gradient(135deg, #dc143c, #a3122a);
+    color: #fff;
     font-weight: 700;
 }
 
@@ -72,8 +72,8 @@
 }
 
     .editor-tab.active {
-        background: linear-gradient(135deg, #6a5cff, #3ee0d8);
-        color: #0d0f22;
+        background: linear-gradient(135deg, #dc143c, #a3122a);
+        color: #fff;
     }
 
     .editor-tab:disabled {
@@ -113,7 +113,7 @@
     .plu-table td {
         padding: 0.7rem 1rem;
         font-size: 0.85rem;
-        color: #14162b;
+        color: #0b1f44;
         border-bottom: 1px solid #f4f5fa;
     }
 
@@ -129,7 +129,7 @@
 .plu-editor-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(13,15,34,0.5);
+    background: rgba(0, 26, 69,0.5);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -196,8 +196,8 @@
     }
 
         .editor-actions button:last-child {
-            background: linear-gradient(135deg, #6a5cff, #3ee0d8);
-            color: #0d0f22;
+            background: linear-gradient(135deg, #dc143c, #a3122a);
+            color: #fff;
         }
 
 /* ---- CSV import / export ---- */
@@ -275,7 +275,7 @@
     .csv-preview h2 {
         margin: 0;
         font-size: 1.15rem;
-        color: #14162b;
+        color: #0b1f44;
         overflow-wrap: anywhere;
     }
 
@@ -301,7 +301,7 @@
 
     .csv-counts strong {
         font-size: 1.4rem;
-        color: #14162b;
+        color: #0b1f44;
         font-variant-numeric: tabular-nums;
     }
 
@@ -342,7 +342,7 @@
     padding: 0;
     list-style: none;
     font-size: 0.85rem;
-    color: #14162b;
+    color: #0b1f44;
 }
 
     .csv-problems li {
@@ -369,7 +369,7 @@
     .csv-table td {
         padding: 0.35rem 0.5rem 0.35rem 0;
         border-bottom: 1px solid #f0f1f6;
-        color: #14162b;
+        color: #0b1f44;
         vertical-align: top;
     }
 
@@ -415,7 +415,7 @@
     border: 1px solid #e8e9f2;
     border-radius: 10px;
     font-size: 0.9rem;
-    color: #14162b;
+    color: #0b1f44;
 }
 
     .legacy-file code {
@@ -506,7 +506,7 @@
 .plu-dept, .plu-move { min-height: 44px; padding: 0 10px; border: 1px solid #c9ccd8; border-radius: 10px; font-size: .95rem; background: #fff; }
 .plu-count { margin-left: auto; color: #6b6f86; }
 
-.plu-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 0 1.5rem .6rem; padding: .6rem 1rem; border-radius: 12px; background: #eef0ff; }
+.plu-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 0 1.5rem .6rem; padding: .6rem 1rem; border-radius: 12px; background: #e8eef9; }
 .plu-bulk button { padding: .45rem .9rem; border-radius: 8px; border: 1px solid #c9ccd8; background: #fff; cursor: pointer; font-weight: 600; }
 .plu-bulk button.primary { background: #5b4dff; border-color: #5b4dff; color: #fff; }
 .plu-bulk button.danger { background: #c62828; border-color: #c62828; color: #fff; }

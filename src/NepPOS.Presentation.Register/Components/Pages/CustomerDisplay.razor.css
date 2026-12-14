@@ -1,7 +1,7 @@
 .cd-shell {
     position: relative;
     height: calc(100vh / var(--z, 1));
-    background: #14162b;
+    background: #0b1f44;
     color: #fff;
     font-family: "Segoe UI", sans-serif;
     overflow: hidden;
@@ -33,7 +33,7 @@
     }
 
         .cd-lines li:last-child {
-            color: #3ee0d8;
+            color: #ff5c7a;
             font-weight: 600;
         }
 
@@ -52,8 +52,8 @@
 }
 
 .cd-total-box {
-    background: linear-gradient(160deg, #6a5cff, #3ee0d8);
-    color: #0d0f22;
+    background: linear-gradient(160deg, #003893, #002868);
+    color: #fff;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -97,7 +97,7 @@
 
 .cd-message {
     font-size: 5vh;
-    color: #3ee0d8;
+    color: #ff5c7a;
 }
 
 .cd-store,
@@ -110,7 +110,7 @@
 .cd-change {
     font-size: 12vh;
     font-weight: 800;
-    color: #3ee0d8;
+    color: #ff5c7a;
 }
 
 .cd-served {

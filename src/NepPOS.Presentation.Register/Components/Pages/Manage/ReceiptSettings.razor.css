@@ -21,7 +21,7 @@
     align-items: center;
     gap: 1rem;
     padding: 1rem 1.5rem;
-    background: #14162b;
+    background: #0b1f44;
     color: #fff;
 }
 
@@ -45,8 +45,8 @@
     border-radius: 10px;
     padding: 0.6rem 1.6rem;
     font-weight: 700;
-    color: #0d0f22;
-    background: linear-gradient(135deg, #6a5cff, #3ee0d8);
+    color: #fff;
+    background: linear-gradient(135deg, #dc143c, #a3122a);
     cursor: pointer;
 }
 
@@ -86,7 +86,7 @@
     .card h2 {
         margin: 0;
         font-size: 1rem;
-        color: #14162b;
+        color: #0b1f44;
     }
 
 .hint {
@@ -110,7 +110,7 @@
         align-items: center;
         gap: 0.6rem;
         font-size: 0.9rem;
-        color: #14162b;
+        color: #0b1f44;
     }
 
 .card input,
@@ -119,7 +119,7 @@
     border-radius: 8px;
     padding: 0.55rem 0.7rem;
     font-size: 0.95rem;
-    color: #14162b;
+    color: #0b1f44;
     background: #fff;
     min-height: 40px;
 }
@@ -147,7 +147,7 @@
 .link-btn {
     border: 0;
     background: none;
-    color: #6a5cff;
+    color: #003893;
     font-weight: 600;
     cursor: pointer;
     padding: 0 0.3rem;
@@ -168,7 +168,7 @@
     border-radius: 999px;
     padding: 0.5rem 1rem;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
     cursor: pointer;
     min-height: 38px;
 }

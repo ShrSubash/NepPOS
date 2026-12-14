@@ -3,7 +3,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at top, #1f2547 0%, #0d0f22 70%);
+    background: radial-gradient(circle at top, #0a3a8c 0%, #001a45 70%);
     font-family: "Segoe UI", sans-serif;
 }
 
@@ -25,7 +25,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 12px;
-    background: linear-gradient(135deg, #6a5cff, #3ee0d8);
+    background: linear-gradient(135deg, #dc143c, #a3122a);
     font-weight: 700;
     font-size: 1.4rem;
     margin-bottom: 0.5rem;
@@ -42,56 +42,61 @@
     margin-top: 0.15rem;
 }
 
-.method-tabs {
-    display: flex;
-    gap: 0.4rem;
-    margin: 1.5rem 0 1rem;
+.pin-area {
+    margin-top: 1.5rem;
+    outline: none;
 }
 
-.method-tab {
-    flex: 1;
-    padding: 0.5rem 0;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: transparent;
-    color: #9aa0c8;
-    font-size: 0.8rem;
-    cursor: pointer;
-}
-
-    .method-tab.active {
-        background: linear-gradient(135deg, #6a5cff, #3ee0d8);
-        color: #0d0f22;
-        font-weight: 600;
-        border-color: transparent;
-    }
-
-    .method-tab:disabled {
-        opacity: 0.35;
-        cursor: not-allowed;
-    }
-
+/* Fixed height, so the pad doesn't jump as dots appear. */
 .pin-display {
     display: flex;
+    align-items: center;
     justify-content: center;
-    gap: 0.6rem;
-    margin: 1rem 0;
+    gap: 0.7rem;
+    height: 2.5rem;
+    margin-bottom: 0.25rem;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pin-area:focus-within .pin-display {
+    border-color: rgba(255, 255, 255, 0.55);
+}
+
+.pin-placeholder {
+    color: #6f76a3;
+    font-size: 0.9rem;
 }
 
 .pin-dot {
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    border: 2px solid #6a5cff;
-    background: transparent;
-    transition: background 0.15s ease;
+    background: #fff;
+    animation: dot-in 0.12s ease-out;
 }
 
-    .pin-dot.filled {
-        background: #6a5cff;
-    }
+@keyframes dot-in {
+    from { transform: scale(0.3); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
 
+/* A wrong PIN shakes the display. */
+.pin-display.shake {
+    animation: shake 0.35s ease;
+    border-color: rgba(255, 107, 107, 0.7);
+}
+
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-8px); }
+    40%, 80% { transform: translateX(8px); }
+}
+
+/* Always takes its line, so an error doesn't push the pad down. */
 .error-message {
+    min-height: 1.2rem;
     color: #ff6b6b;
     font-size: 0.85rem;
     margin: 0.25rem 0 0.5rem;
@@ -100,29 +105,29 @@
 .pin-pad {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 0.6rem;
-    margin-top: 1rem;
-}
-
-.pin-key-submit {
-    grid-column: span 3;
-    background: linear-gradient(135deg, #6a5cff, #3ee0d8);
-    color: #0d0f22;
+    gap: 0.7rem;
 }
 
 .pin-key {
-    padding: 0.9rem 0;
-    font-size: 1.1rem;
-    border-radius: 10px;
+    height: 3.6rem;
+    font-size: 1.5rem;
+    font-weight: 500;
+    border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(255, 255, 255, 0.06);
     color: #f5f5fa;
     cursor: pointer;
-    transition: background 0.12s ease;
+    user-select: none;
+    transition: background 0.12s ease, transform 0.06s ease;
 }
 
     .pin-key:hover:not(:disabled) {
-        background: rgba(106, 92, 255, 0.25);
+        background: rgba(220, 20, 60, 0.3);
+    }
+
+    .pin-key:active:not(:disabled) {
+        transform: scale(0.96);
+        background: rgba(220, 20, 60, 0.45);
     }
 
     .pin-key:disabled {
@@ -131,8 +136,28 @@
     }
 
 .pin-key-action {
-    font-size: 0.85rem;
+    font-size: 0.95rem;
     color: #9aa0c8;
+    background: transparent;
+}
+
+.pin-key-submit {
+    grid-column: span 3;
+    font-size: 1.05rem;
+    font-weight: 600;
+    background: linear-gradient(135deg, #dc143c, #a3122a);
+    color: #fff;
+    border: none;
+}
+
+    .pin-key-submit:hover:not(:disabled) {
+        background: linear-gradient(135deg, #e8304f, #b8183a);
+    }
+
+.pin-hint {
+    margin: 0.9rem 0 0;
+    color: #6f76a3;
+    font-size: 0.75rem;
 }
 
 /* The NepPOS logo picture fills the mark. */
