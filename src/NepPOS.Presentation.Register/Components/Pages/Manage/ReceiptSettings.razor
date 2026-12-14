@@ -58,6 +58,31 @@ else
             </section>
 
             <section class="card">
+                <h2>Your logo <span class="hint">on the sign-in screen, instead of NepPOS's (this register)</span></h2>
+                <div class="logo-row">
+                    <div class="logo-preview">
+                        @if (Logo is not null)
+                        {
+                            <img src="@Logo" alt="Your logo" />
+                        }
+                        else
+                        {
+                            <img src="images/neppos-logo-full.svg" alt="NepPOS" />
+                            <span class="field-note">No logo yet: NepPOS's shows.</span>
+                        }
+                    </div>
+                    <div class="logo-actions">
+                        <label class="file-btn">Choose picture… <InputFile OnChange="PickLogoAsync" accept="image/png,image/jpeg,image/webp,image/svg+xml" /></label>
+                        @if (Logo is not null)
+                        {
+                            <button type="button" class="chip" @onclick="RemoveLogo">Use the NepPOS logo</button>
+                        }
+                        <span class="field-note">PNG, JPG, WebP or SVG, under 1 MB. A wide logo on a plain background looks best.</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card">
                 <h2>Printer <span class="hint">this register only</span></h2>
 
                 <label>
@@ -195,6 +220,52 @@ else
     private List<string> InstalledPrinters = new();
     private string? Message;
     private bool IsError;
+
+    private string? Logo = NepPOS.Presentation.Register.Services.StoreLogoFile.LoadDataUrl();
+
+    private async Task PickLogoAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (!NepPOS.Presentation.Register.Services.StoreLogoFile.IsAllowed(file.ContentType))
+        {
+            ShowError("Use a PNG, JPG, WebP or SVG picture.");
+            return;
+        }
+        if (file.Size > NepPOS.Presentation.Register.Services.StoreLogoFile.MaxBytes)
+        {
+            ShowError("That picture is over 1 MB: save a smaller copy and try again.");
+            return;
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream(NepPOS.Presentation.Register.Services.StoreLogoFile.MaxBytes);
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy);
+            NepPOS.Presentation.Register.Services.StoreLogoFile.Save(copy.ToArray(), file.ContentType);
+            Logo = NepPOS.Presentation.Register.Services.StoreLogoFile.LoadDataUrl();
+            Message = "Logo saved: it shows on the sign-in screen.";
+            IsError = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ShowError("Couldn't save the logo: " + ex.Message);
+        }
+    }
+
+    private void RemoveLogo()
+    {
+        try
+        {
+            NepPOS.Presentation.Register.Services.StoreLogoFile.Clear();
+            Logo = null;
+            Message = "The sign-in screen shows the NepPOS logo again.";
+            IsError = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowError("Couldn't remove the logo: " + ex.Message);
+        }
+    }
 
     protected override void OnInitialized()
     {
