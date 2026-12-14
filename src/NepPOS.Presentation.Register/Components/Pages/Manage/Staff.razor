@@ -9,6 +9,8 @@
 @inject IJournal Journal
 @inject CurrentUserSession Session
 @inject NavigationManager Nav
+@inject NepPOS.Application.Hardware.ILocalHardwareService Hardware
+@inject NepPOS.Application.Hardware.IRegisterSettingsStore SettingsStore
 
 @if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager)
 {
@@ -183,6 +185,14 @@ else
                                 @if (person.IsActive && (CanEdit(person) || person.Id == Me.Id))
                                 {
                                     <button class="chip" disabled="@Busy" @onclick="() => StartPin(person)">Change PIN</button>
+                                    <button class="chip" disabled="@Busy" @onclick="() => PrintCardAsync(person)"
+                                            title="Prints a card with a barcode to scan at sign-in (and for approvals). Any older card stops working.">
+                                        @(person.HasCard ? "New staff card" : "Staff card")
+                                    </button>
+                                    @if (person.HasCard)
+                                    {
+                                        <button class="chip" disabled="@Busy" @onclick="() => RemoveCardAsync(person)">Remove card</button>
+                                    }
                                 }
                             </div>
                         </li>
@@ -327,6 +337,60 @@ else
         catch (Exception)
         {
             Show("Could not save. Details are in the log file.", true);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    /// <summary>
+    /// A new staff card for the person, printed on the receipt printer. The code is only ever shown on this slip: the till
+    /// keeps its hash. Any older card stops working (here and, once synced, on the store's other tills).
+    /// </summary>
+    private async Task PrintCardAsync(StaffMember person)
+    {
+        Busy = true;
+        Message = null;
+        try
+        {
+            var (result, code) = await StaffService.IssueCardAsync(Me, person.Id);
+            if (!result.Succeeded || code is null)
+            {
+                Show(result.Message, true);
+                return;
+            }
+            await Journal.WriteAsync(JournalEventType.StaffChanged, $"Staff card issued for {person.FullName}{(person.HasCard ? " (the old card stops working)" : "")}");
+
+            var settings = SettingsStore.Load();
+            var printed = await Hardware.PrintReceiptAsync(StaffCards.Slip(code, person.FullName, StaffRules.Describe(person.Role),
+                settings.Store.BusinessName, settings.Printer.LineWidth));
+            if (printed.Succeeded)
+                Show($"{result.Message} Card printed: tape it to a plastic card or keep it in a badge holder.", false);
+            else
+                Show($"{result.Message} It didn't print ({printed.Message}). Fix the printer and press \"New staff card\" again.", true);
+            await LoadAsync();
+        }
+        catch (Exception)
+        {
+            Show("Couldn't make the card. Details are in the log file.", true);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task RemoveCardAsync(StaffMember person)
+    {
+        Busy = true;
+        try
+        {
+            var result = await StaffService.RemoveCardAsync(Me, person.Id);
+            if (result.Succeeded)
+                await Journal.WriteAsync(JournalEventType.StaffChanged, $"Staff card removed for {person.FullName}");
+            Show(result.Message, !result.Succeeded);
+            await LoadAsync();
         }
         finally
         {

@@ -11,6 +11,10 @@ namespace NepPOS.Application.Authentication;
 public interface IAuthenticationService
 {
     Task<AuthenticationResult> AuthenticateByPinAsync(string pin, CancellationToken cancellationToken = default);
+
+    /// <summary>A scanned staff card (StaffCards). Fails for a code that isn't a card, an unknown or replaced card, or a person who can't sign in.</summary>
+    Task<AuthenticationResult> AuthenticateByCardAsync(string code, CancellationToken cancellationToken = default) =>
+        Task.FromResult(AuthenticationResult.Failure("Staff cards aren't available here."));
 }
 
 public sealed record AuthenticationResult(bool Succeeded, Employee? Employee, string? ErrorMessage)

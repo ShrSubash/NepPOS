@@ -235,4 +235,36 @@ public sealed class MultiTillSharingTests : IDisposable
         Assert.Equal(30m, (await ProductAsync(_two, "9300000000066")).StockOnHand);
         Assert.Equal(30m, (await ProductAsync(_one, "9300000000066")).StockOnHand);
     }
+
+    [Fact]
+    public async Task A_staff_card_signs_in_on_both_tills_and_a_replaced_card_stops_working_on_both()
+    {
+        var one = StaffOn(_one, out var oneDb);
+        Assert.True((await one.CreateFirstOwnerAsync("Ram Shrestha", "2580")).Succeeded);
+        var owner = await oneDb.Employees.SingleAsync();
+        var (issued, firstCard) = await one.IssueCardAsync(new StaffActor(owner.Id, EmployeeRole.Owner), owner.Id);
+        Assert.True(issued.Succeeded);
+        await SyncAsync(_one, _two);
+
+        await using (var check2 = new WorkforceDbContext(_two.Staff))
+        {
+            var signIn = await new PinAuthenticationService(check2, NullLogger<PinAuthenticationService>.Instance).AuthenticateByCardAsync(firstCard!);
+            Assert.Equal("Ram Shrestha", signIn.Employee?.FullName);
+            Assert.DoesNotContain(firstCard!, (await check2.Employees.SingleAsync()).CardHash);   // only the hash is kept
+        }
+
+        // Lost: a new card. The old one stops working on both tills; the new one works on both.
+        await Task.Delay(30);
+        var (_, secondCard) = await one.IssueCardAsync(new StaffActor(owner.Id, EmployeeRole.Owner), owner.Id);
+        await SyncAsync(_one, _two);
+        foreach (var till in new[] { _one, _two })
+        {
+            await using var staff = new WorkforceDbContext(till.Staff);
+            var auth = new PinAuthenticationService(staff, NullLogger<PinAuthenticationService>.Instance);
+            Assert.False((await auth.AuthenticateByCardAsync(firstCard!)).Succeeded);
+            Assert.True((await auth.AuthenticateByCardAsync(secondCard!)).Succeeded);
+        }
+
+        await oneDb.DisposeAsync();
+    }
 }

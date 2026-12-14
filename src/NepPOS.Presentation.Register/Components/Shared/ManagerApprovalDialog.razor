@@ -1,0 +1,82 @@
+@*
+    A manager approves one thing for a cashier, mid-sale: they scan their staff card or type their PIN here. Nobody is signed
+    out and the sale stays on the screen; the approval is journalled with the manager's name.
+*@
+@using NepPOS.Application.Authentication
+@using NepPOS.Domain.Entities
+@using NepPOS.Domain.Enums
+@inject IAuthenticationService Auth
+
+<div class="rd-overlay ma-overlay">
+    <div class="rd-shell ma-shell">
+        <div class="rd-head">
+            <h2>Manager approval</h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Cancel</button>
+        </div>
+        <p class="ma-what">@What</p>
+        <p class="rd-muted">A manager scans their staff card, or types their PIN.</p>
+
+        @if (_message is not null)
+        {
+            <div class="rd-msg error">@_message</div>
+        }
+
+        <form class="rd-find" @onsubmit="CheckAsync">
+            @* The scanner types the card's code here, then Enter: so this box takes a card or a PIN. *@
+            <input @ref="_input" type="password" @bind="_entry" @bind:event="oninput" autocomplete="off"
+                   placeholder="Scan card or type PIN" disabled="@_busy" />
+            <button type="submit" class="rd-btn primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_entry))">Approve</button>
+        </form>
+    </div>
+</div>
+
+@code {
+    /// <summary>What's being approved, in words ("Void this sale ($42.50)").</summary>
+    [Parameter] public string What { get; set; } = "";
+
+    /// <summary>The manager (or owner) who approved.</summary>
+    [Parameter] public EventCallback<Employee> OnApproved { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _input;
+    private string _entry = "";
+    private string? _message;
+    private bool _busy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { await _input.FocusAsync(); }
+        catch (Exception) { /* the box can still be tapped */ }
+    }
+
+    private async Task CheckAsync()
+    {
+        var entry = _entry.Trim();
+        if (entry.Length == 0 || _busy) return;
+        _busy = true;
+        try
+        {
+            var result = StaffCards.Looks(entry)
+                ? await Auth.AuthenticateByCardAsync(entry)
+                : await Auth.AuthenticateByPinAsync(entry);
+            _entry = "";
+            if (!result.Succeeded || result.Employee is not { } approver)
+            {
+                _message = result.ErrorMessage ?? "That didn't work. Try again.";
+                return;
+            }
+            if (approver.Role < EmployeeRole.Manager)
+            {
+                _message = $"{approver.FullName} is a {approver.Role}: only a manager or owner can approve this.";
+                return;
+            }
+            await OnApproved.InvokeAsync(approver);
+        }
+        finally
+        {
+            _busy = false;
+            try { await _input.FocusAsync(); } catch (Exception) { }
+        }
+    }
+}

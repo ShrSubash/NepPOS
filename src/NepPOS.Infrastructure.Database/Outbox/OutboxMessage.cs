@@ -179,7 +179,7 @@ public sealed class OutboxMessage
             throw new InvalidOperationException("A staff member needs a SyncId before they are shared.");
         var payload = new StaffChangedV1(employee.SyncId, employee.FullName, employee.PinHash, employee.PinSalt,
             employee.Role.ToString(), employee.IsActive, employee.Phone, employee.Email, employee.StartDate,
-            employee.HourlyRate, employee.Avatar, DateTime.SpecifyKind(employee.UpdatedUtc, DateTimeKind.Utc));
+            employee.HourlyRate, employee.Avatar, DateTime.SpecifyKind(employee.UpdatedUtc, DateTimeKind.Utc), employee.CardHash ?? "");
         return new OutboxMessage(SyncEventTypes.StaffChanged, StaffChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }

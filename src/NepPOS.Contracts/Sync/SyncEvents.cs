@@ -350,6 +350,8 @@ public sealed record StockChangedV1(Guid ProductId, decimal StockOnHand, decimal
 /// <summary>
 /// Version 1 of <c>staff.changed</c>: a staff member as they are now, so the same PIN works on every register of
 /// the store. The PIN travels only as its salted hash. <paramref name="Role"/> is "Owner", "Manager", "Cashier"…
+/// <paramref name="CardHash"/>: the hash of their staff card's barcode, "" when they have none, null from registers that
+/// don't have cards yet (the other register keeps its own).
 /// </summary>
 public sealed record StaffChangedV1(
     Guid StaffId,
@@ -363,7 +365,8 @@ public sealed record StaffChangedV1(
     DateOnly? StartDate,
     decimal? HourlyRate,
     string? Avatar,
-    DateTime UpdatedUtc)
+    DateTime UpdatedUtc,
+    string? CardHash = null)
 {
     public const int Version = 1;
 }

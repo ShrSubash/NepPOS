@@ -287,6 +287,8 @@ public sealed class SharedDataStore : ISharedDataStore
         employee.StartDate = s.StartDate;
         employee.HourlyRate = s.HourlyRate;
         employee.Avatar = Cut(s.Avatar, 16);
+        if (s.CardHash is not null)
+            employee.CardHash = s.CardHash.Length == 64 && s.CardHash.All(Uri.IsHexDigit) ? s.CardHash.ToUpperInvariant() : null;
         employee.UpdatedUtc = updated;
         return true;
     }

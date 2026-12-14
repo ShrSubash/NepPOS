@@ -27,6 +27,15 @@ public sealed record DiscountSettings
 
     /// <summary>Reasons offered as buttons.</summary>
     public IReadOnlyList<string> Reasons { get; init; } = new[] { "Staff discount", "Damaged packaging", "Price match", "Loyal customer" };
+
+    /// <summary>A cashier can change an item's price on the sale without a manager. Off: a manager approves each change.</summary>
+    public bool CashierCanChangePrice { get; init; }
+
+    /// <summary>A cashier needs a manager to void a whole sale.</summary>
+    public bool VoidNeedsManager { get; init; } = true;
+
+    /// <summary>A cashier needs a manager to open the drawer without a sale (No sale).</summary>
+    public bool NoSaleNeedsManager { get; init; } = true;
 }
 
 /// <summary>Return rules (Manage → Payment types → Returns).</summary>

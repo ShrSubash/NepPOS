@@ -85,7 +85,7 @@
                     @(IsBusy ? "Checking…" : "Sign in")
                 </button>
             </div>
-            <p class="pin-hint">You can also type your PIN on the keyboard and press Enter.</p>
+            <p class="pin-hint">Or scan your staff card. You can also type your PIN on the keyboard and press Enter.</p>
         </div>
         }
         @if (StoreLogo is not null)
@@ -159,8 +159,27 @@
         catch (Exception) { /* not rendered yet: the touch pad still works */ }
     }
 
+    /// <summary>
+    /// What a barcode scanner types for a staff card ("EMP" + digits, then Enter). A letter starts it, so digits that follow
+    /// go here, not into the PIN.
+    /// </summary>
+    private string _card = "";
+
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
+        if (e.Key.Length == 1 && (char.IsAsciiLetter(e.Key[0]) || _card.Length > 0))
+        {
+            _card += e.Key;
+            return;
+        }
+        if (e.Key == "Enter" && _card.Length > 0)
+        {
+            var code = _card;
+            _card = "";
+            await SignInWithCardAsync(code);
+            return;
+        }
+        if (e.Key == "Escape") _card = "";
         if (e.Key.Length == 1 && char.IsAsciiDigit(e.Key[0])) AppendDigit(e.Key);
         else if (e.Key == "Backspace") Backspace();
         else if (e.Key == "Escape") ClearPin();
@@ -194,18 +213,26 @@
         ErrorMessage = null;
     }
 
-    private async Task TryAuthenticateAsync()
+    private Task TryAuthenticateAsync() => SignInAsync(() => AuthService.AuthenticateByPinAsync(EnteredPin), "PIN");
+
+    private async Task SignInWithCardAsync(string code)
+    {
+        if (IsBusy) return;
+        await SignInAsync(() => AuthService.AuthenticateByCardAsync(code), "staff card");
+    }
+
+    private async Task SignInAsync(Func<Task<AuthenticationResult>> check, string how)
     {
         IsBusy = true;
         StateHasChanged();
 
-        var result = await AuthService.AuthenticateByPinAsync(EnteredPin);
+        var result = await check();
 
         if (result.Succeeded && result.Employee is not null)
         {
             Session.SignIn(result.Employee);
             await Journal.WriteAsync(JournalEventType.SignIn,
-                $"{result.Employee.FullName} signed in ({result.Employee.Role})");
+                $"{result.Employee.FullName} signed in ({result.Employee.Role}) with their {how}");
             Nav.NavigateTo(LandingRouteFor(result.Employee.Role), replace: true);
             return;
         }

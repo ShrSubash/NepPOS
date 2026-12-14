@@ -26,6 +26,8 @@ public sealed class WorkforceDbContext : DbContext
             entity.Property(e => e.Email).HasMaxLength(200);
             entity.Property(e => e.Avatar).HasMaxLength(16);
             entity.HasIndex(e => e.SyncId);
+            entity.Property(e => e.CardHash).HasMaxLength(64);
+            entity.HasIndex(e => e.CardHash);
         });
 
         modelBuilder.Entity<Shift>(entity =>
