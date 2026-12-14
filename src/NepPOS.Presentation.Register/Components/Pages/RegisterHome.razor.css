@@ -16,7 +16,7 @@
     align-items: center;
     gap: 1.5rem;
     padding: 0.6rem 1.25rem;
-    background: #14162b;
+    background: #0b1f44;
     flex-shrink: 0;
 }
 
@@ -31,12 +31,12 @@
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: linear-gradient(135deg, #6a5cff, #3ee0d8);
+    background: linear-gradient(135deg, #dc143c, #a3122a);
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: 700;
-    color: #0d0f22;
+    color: #fff;
 }
 
 .brand-text {
@@ -141,7 +141,7 @@
 .product-name {
     font-size: 0.85rem;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
     line-height: 1.25;
     margin-bottom: 0.3rem;
     min-height: 2.2em;
@@ -149,7 +149,7 @@
 
 .product-price {
     font-size: 0.95rem;
-    color: #14162b;
+    color: #0b1f44;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
@@ -168,7 +168,7 @@
     padding: 1rem 1.25rem 0.75rem;
     font-weight: 700;
     font-size: 0.95rem;
-    color: #14162b;
+    color: #0b1f44;
     border-bottom: 1px solid #f0f1f8;
     display: flex;
     align-items: center;
@@ -182,7 +182,7 @@
     display: inline-flex;
     align-items: stretch;
     border-radius: 999px;
-    background: #f1efff;
+    background: #e8eef9;
     border: 1px solid #d9d4ff;
     overflow: hidden;
     max-width: 65%;
@@ -258,7 +258,7 @@
 .line-name {
     font-size: 0.85rem;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .line-unit-price {
@@ -280,7 +280,7 @@
         background: #f4f5f9;
         cursor: pointer;
         font-weight: 700;
-        color: #14162b;
+        color: #0b1f44;
     }
 
     .line-qty-controls span {
@@ -293,7 +293,7 @@
 .line-total {
     font-weight: 700;
     font-size: 0.85rem;
-    color: #14162b;
+    color: #0b1f44;
     min-width: 64px;
     text-align: right;
 }
@@ -320,7 +320,7 @@
     .summary-row span:last-child {
         font-size: 1.4rem;
         font-weight: 800;
-        color: #14162b;
+        color: #0b1f44;
     }
 
 .function-buttons {
@@ -347,14 +347,14 @@
 
 .fn-secondary {
     background: #f4f5f9;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .fn-primary {
     width: 100%;
     padding: 1rem 0;
-    background: linear-gradient(135deg, #6a5cff, #3ee0d8);
-    color: #0d0f22;
+    background: linear-gradient(135deg, #dc143c, #a3122a);
+    color: #fff;
     font-size: 0.95rem;
 }
 
@@ -437,8 +437,8 @@
 }
 
     .home-tab.active {
-        background: #14162b;
-        border-color: #14162b;
+        background: #0b1f44;
+        border-color: #0b1f44;
         color: #fff;
     }
 
@@ -453,7 +453,7 @@
         margin: 0;
         font-size: 1.25rem;
         font-weight: 700;
-        color: #14162b;
+        color: #0b1f44;
     }
 
 .browse-count {
@@ -466,7 +466,7 @@
     padding: 0 1.2rem;
     border: 0;
     border-radius: 14px;
-    background: #eef0ff;
+    background: #e8eef9;
     color: #4338ca;
     font: inherit;
     font-size: 1rem;
@@ -549,7 +549,7 @@
 }
 
 .letter {
-    color: #14162b;
+    color: #0b1f44;
     font-size: 1.9rem;
     font-weight: 700;
     line-height: 1;
@@ -558,7 +558,7 @@
 .empty-home {
     margin-top: 3rem;
     text-align: center;
-    color: #14162b;
+    color: #0b1f44;
 }
 
     .empty-home .muted {
@@ -589,7 +589,7 @@
 }
 
 .lic-lock-icon { font-size: 2.6rem; }
-.lic-lock-card h2 { margin: 0.5rem 0 0.25rem; font-size: 1.6rem; color: #14162b; }
+.lic-lock-card h2 { margin: 0.5rem 0 0.25rem; font-size: 1.6rem; color: #0b1f44; }
 .lic-lock-headline { margin: 0 0 0.5rem; font-weight: 700; color: #b3261e; font-size: 1.05rem; }
 .lic-lock-card p { color: #4a4e6a; line-height: 1.5; }
 .lic-lock-ask { font-weight: 600; }
@@ -600,7 +600,7 @@
     padding: 0 1.5rem;
     border: 0;
     border-radius: 12px;
-    background: #14162b;
+    background: #0b1f44;
     color: #fff;
     font-size: 1rem;
     font-weight: 700;

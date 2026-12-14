@@ -129,6 +129,41 @@ public sealed class SharedSyncApiTests : IDisposable
     }
 
     [Fact]
+    public async Task ASaleFromOneTill_IsFoundOnAnother_WithWhatCameBackFromItOnEveryTill()
+    {
+        var registers = await BusinessAsync("Nep Grocery", "REG-001", "REG-002");
+        var (a, b) = (registers[0], registers[1]);
+        var saleId = Guid.NewGuid();
+        var (rice, dal) = (Guid.NewGuid(), Guid.NewGuid());
+        var now = DateTimeOffset.UtcNow;
+
+        await SendAsync(a, Event("REG-001", SyncEventTypes.SaleCompleted, new SaleCompletedV1(saleId, 19, now, 1, "Ram", 38m, 0m, 0m,
+            new[]
+            {
+                new SaleLineV1("101", "Rice 5kg", "Grocery", 2, 16m, 0m, 32m, LineId: rice),
+                new SaleLineV1("102", "Dal 1kg", "Grocery", 1, 6m, 0m, 6m, LineId: dal)
+            },
+            new[] { new SalePaymentV1("Cash", 38m, 50m, 12m, null, null, null) })));
+        // Another invoice 19, at another register: not the one asked for.
+        await SendAsync(b, Event("REG-002", SyncEventTypes.SaleCompleted, new SaleCompletedV1(Guid.NewGuid(), 19, now, 1, "Sita", 5m, 0m, 0m,
+            new[] { new SaleLineV1("103", "Tea", null, 1, 5m, 0m, 5m, LineId: Guid.NewGuid()) },
+            new[] { new SalePaymentV1("Cash", 5m, 5m, 0m, null, null, null) })));
+        // One rice came back at REG-002.
+        await SendAsync(b, Event("REG-002", SyncEventTypes.SaleCompleted, new SaleCompletedV1(Guid.NewGuid(), 20, now, 1, "Sita", -16m, 0m, 0m,
+            new[] { new SaleLineV1("101", "Rice 5kg", "Grocery", -1, 16m, 0m, -16m, LineId: Guid.NewGuid(), ReturnOfLineId: rice) },
+            new[] { new SalePaymentV1("Cash", -16m, -16m, 0m, null, null, null) }, ReturnOfInvoice: 19, ReturnOfSaleId: saleId)));
+
+        var found = await b.GetFromJsonAsync<FoundSaleResponse>("/api/v1/sync/sales/find?register=001&invoice=19", SyncJson.Options);
+
+        var sale = found!.Sale.Payload.Deserialize<SaleCompletedV1>(SyncJson.Options)!;
+        Assert.Equal((saleId, "STORE-001", "REG-001", "Main"), (sale.SaleId, found.Sale.StoreId, found.Sale.RegisterId, found.StoreName));
+        var back = Assert.Single(found.Returned);
+        Assert.Equal((rice, "REG-002", 1), (back.LineId, back.RegisterId, back.Quantity));
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await b.GetAsync("/api/v1/sync/sales/find?register=001&invoice=999")).StatusCode);
+    }
+
+    [Fact]
     public async Task AnotherBusiness_NeverSeesThem()
     {
         var mine = await BusinessAsync("Nep Grocery", "REG-001");

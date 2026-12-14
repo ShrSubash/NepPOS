@@ -1,7 +1,7 @@
 /* Receive stock: touch-first (controls 48px+), same shell as the other Manage pages. */
 .settings-denied { display: flex; flex-direction: column; align-items: center; justify-content: center; height: calc(100vh / var(--z)); gap: 1rem; }
 .settings-shell { height: calc(100vh / var(--z)); display: flex; flex-direction: column; background: #f4f5f9; font-family: "Segoe UI", sans-serif; }
-.settings-topbar { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.5rem; background: #14162b; color: #fff; }
+.settings-topbar { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.5rem; background: #0b1f44; color: #fff; }
 .brand-text { font-weight: 700; font-size: 1.05rem; margin-right: auto; }
 
 .msg { margin: 1rem 1.5rem 0; padding: 0.75rem 1rem; border-radius: 10px; background: #e8f6ef; color: #17734a; }
@@ -17,14 +17,14 @@
 .inline > select, .inline > input { flex: 1; }
 
 input, select { min-height: 48px; padding: 0 .8rem; border: 1px solid #d5d8e5; border-radius: 10px; font-size: 1rem; background: #fff; }
-input:focus, select:focus { outline: 2px solid #6a5cff; border-color: transparent; }
+input:focus, select:focus { outline: 2px solid #003893; border-color: transparent; }
 
 .chip { min-height: 48px; padding: 0 1rem; border: 1px solid #d5d8e5; border-radius: 10px; background: #fff; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.chip.primary { background: #14162b; color: #fff; border-color: #14162b; }
+.chip.primary { background: #0b1f44; color: #fff; border-color: #0b1f44; }
 .chip.danger { color: #a32020; min-width: 48px; }
 
 .big-btn { min-height: 56px; padding: 0 1.6rem; border-radius: 12px; border: 1px solid #d5d8e5; background: #fff; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
-.big-btn.primary { border: 0; color: #0d0f22; background: linear-gradient(135deg, #6a5cff, #3ee0d8); }
+.big-btn.primary { border: 0; color: #fff; background: linear-gradient(135deg, #dc143c, #a3122a); }
 .big-btn:disabled { opacity: .45; cursor: default; }
 
 .rc-add { display: flex; gap: .5rem; }
@@ -39,7 +39,7 @@ input:focus, select:focus { outline: 2px solid #6a5cff; border-color: transparen
 .rc-table tfoot td { font-weight: 600; border-bottom: 0; }
 .rc-table .num { text-align: right; }
 .rc-table tr.click { cursor: pointer; }
-.rc-table tr.click:active td { background: #f1efff; }
+.rc-table tr.click:active td { background: #e8eef9; }
 .lines input.qty { width: 90px; text-align: right; }
 .lines input.cost { width: 120px; text-align: right; }
 
@@ -71,7 +71,7 @@ input:focus, select:focus { outline: 2px solid #6a5cff; border-color: transparen
 /* E-invoice import. */
 .file-btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; cursor: pointer; }
 .file-btn ::deep input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.rc-note { grid-column: 1 / -1; margin: 0; padding: .7rem .9rem; border-radius: 10px; background: #eef1ff; color: #2f3480; }
+.rc-note { grid-column: 1 / -1; margin: 0; padding: .7rem .9rem; border-radius: 10px; background: #eef1ff; color: #002868; }
 .rc-attention { border-left: 6px solid #d64545; }
 .rc-pending { border-top: 1px solid #f0f1f6; padding: .9rem 0; display: flex; flex-direction: column; gap: .6rem; }
 .rc-pending-head { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }

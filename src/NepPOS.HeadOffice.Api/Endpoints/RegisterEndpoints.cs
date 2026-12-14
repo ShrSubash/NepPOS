@@ -22,6 +22,8 @@ public static class RegisterEndpoints
         signedIn.MapPost("/heartbeat", HeartbeatAsync);
         signedIn.MapGet("/sync/shared", SharedAsync);
         signedIn.MapGet("/sync/stores", StoresAsync);
+        signedIn.MapGet("/sync/sales/find", FindSaleAsync);
+        signedIn.MapPost("/sync/orders/statuses", OrderStatusesAsync);
         signedIn.MapProductImageUpload();
     }
 
@@ -30,6 +32,100 @@ public static class RegisterEndpoints
     /// Head Office's number <paramref name="after"/>, and from their website after <paramref name="afterWeb"/>,
     /// oldest first. Each register keeps its own place.
     /// </summary>
+    /// <summary>
+    /// A sale made on any register of the owner's business, by its receipt ("RT002-19" → register "002", invoice 19), so
+    /// it can be returned on another register; with what has come back from it so far on every register. A receipt
+    /// number used at more than one store (each store has its own REG-001) is taken from the caller's store first.
+    /// </summary>
+    internal static async Task<IResult> FindSaleAsync(string? register, long? invoice, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
+    {
+        var caller = RegisterIdentity.From(http.User);
+        if (string.IsNullOrWhiteSpace(register) || invoice is not > 0)
+            return Results.BadRequest(new { error = "Give the register (e.g. 002) and invoice number from the receipt." });
+
+        var part = register.Trim().ToUpperInvariant();
+        var registers = (await db.Registers.AsNoTracking().Where(r => r.TenantId == caller.TenantId).ToListAsync(ct))
+            .Where(r => RegisterPart(r.RegisterCode) == part)
+            .ToList();
+        if (registers.Count == 0)
+            return Results.NotFound();
+
+        var ids = registers.Select(r => r.Id).ToList();
+        var marker = $"\"invoiceNumber\":{invoice.Value},";
+        var candidates = await db.ReceivedEvents.AsNoTracking()
+            .Where(e => e.TenantId == caller.TenantId && e.Type == SyncEventTypes.SaleCompleted && ids.Contains(e.RegisterId)
+                        && e.Payload.Contains(marker))
+            .ToListAsync(ct);
+        var found = candidates
+            .Select(e => (Row: e, Sale: Read<SaleCompletedV1>(e.Payload)))
+            .Where(x => x.Sale is { } s && s.InvoiceNumber == invoice.Value && s.Total > 0)
+            .OrderByDescending(x => x.Row.StoreId == caller.StoreId)
+            .ThenByDescending(x => x.Row.OccurredAtUtc)
+            .FirstOrDefault();
+        if (found.Sale is not { } sale)
+            return Results.NotFound();
+
+        var store = await db.Stores.AsNoTracking().FirstAsync(s => s.Id == found.Row.StoreId, ct);
+        var seller = registers.First(r => r.Id == found.Row.RegisterId);
+
+        // Every return of it, on any register (returns record the sale's id from this version on).
+        var returnMarker = $"\"returnOfSaleId\":\"{sale.SaleId}\"";
+        var returnRows = await db.ReceivedEvents.AsNoTracking()
+            .Where(e => e.TenantId == caller.TenantId && e.Type == SyncEventTypes.SaleCompleted && e.Payload.Contains(returnMarker))
+            .ToListAsync(ct);
+        var storeCodes = await db.Stores.AsNoTracking().Where(s => s.TenantId == caller.TenantId).ToDictionaryAsync(s => s.Id, s => s.StoreCode, ct);
+        var registerCodes = await db.Registers.AsNoTracking().Where(r => r.TenantId == caller.TenantId).ToDictionaryAsync(r => r.Id, r => r.RegisterCode, ct);
+        var returned = returnRows
+            .SelectMany(e => (Read<SaleCompletedV1>(e.Payload)?.Lines ?? Array.Empty<SaleLineV1>())
+                .Where(l => l.ReturnOfLineId is not null && l.Quantity < 0)
+                .Select(l => (Line: l.ReturnOfLineId!.Value, Store: storeCodes.GetValueOrDefault(e.StoreId, ""),
+                    Register: registerCodes.GetValueOrDefault(e.RegisterId, ""), Quantity: -l.Quantity)))
+            .GroupBy(x => (x.Line, x.Store, x.Register))
+            .Select(g => new ReturnedLineV1(g.Key.Line, g.Key.Store, g.Key.Register, g.Sum(x => x.Quantity)))
+            .ToList();
+
+        var row = found.Row;
+        var saleEvent = new SyncEvent(row.EventId, row.Type, row.Version, store.StoreCode, seller.RegisterCode, row.Sequence,
+            DateTime.SpecifyKind(row.OccurredAtUtc, DateTimeKind.Utc), JsonDocument.Parse(row.Payload).RootElement.Clone());
+        return Results.Ok(new FoundSaleResponse(saleEvent, store.Name, returned));
+
+        static T? Read<T>(string json) where T : class
+        {
+            try { return JsonSerializer.Deserialize<T>(json, SyncJson.Options); }
+            catch (JsonException) { return null; }
+        }
+    }
+
+    /// <summary>
+    /// Where the caller's store's website orders are now (only those that have moved on from Placed), for the ids it still
+    /// has open: a register that missed a status catches up here.
+    /// </summary>
+    internal static async Task<IResult> OrderStatusesAsync(NepPOS.Contracts.Orders.OrderStatusesRequest request, HttpContext http,
+        HeadOfficeDbContext db, CancellationToken ct)
+    {
+        var caller = RegisterIdentity.From(http.User);
+        var ids = (request?.OrderIds ?? Array.Empty<Guid>()).Distinct().Take(NepPOS.Contracts.Orders.OrderStatusesRequest.MaxOrders).ToList();
+        if (ids.Count == 0)
+            return Results.Ok(Array.Empty<NepPOS.Contracts.Orders.WebOrderStatusV1>());
+
+        var rows = await db.WebOrders.AsNoTracking()
+            .Where(o => o.TenantId == caller.TenantId && o.StoreId == caller.StoreId && ids.Contains(o.OrderId)
+                        && o.Status != NepPOS.Contracts.Orders.WebOrderStatuses.Placed)
+            .ToListAsync(ct);
+        return Results.Ok(rows.Select(o => new NepPOS.Contracts.Orders.WebOrderStatusV1(o.OrderId, o.Status,
+                DateTime.SpecifyKind(o.UpdatedUtc, DateTimeKind.Utc),
+                o.PickedJson is null ? null : JsonSerializer.Deserialize<List<NepPOS.Contracts.Orders.WebOrderPickedV1>>(o.PickedJson, SyncJson.Options),
+                o.FinalTotal, o.RefundDue, o.InvoiceNumber, o.Note))
+            .ToList());
+    }
+
+    /// <summary>The register part of a receipt code: "REG-002" → "002" (letters when it has no digits), as the register prints it.</summary>
+    internal static string RegisterPart(string registerCode)
+    {
+        var digits = new string((registerCode ?? "").Where(char.IsDigit).ToArray());
+        return digits.Length > 0 ? digits : new string((registerCode ?? "").Where(char.IsLetter).ToArray()).ToUpperInvariant();
+    }
+
     /// <summary>The owner's stores (code and name), for sending stock to another store.</summary>
     internal static async Task<IResult> StoresAsync(HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
     {

@@ -32,7 +32,12 @@ public sealed class SaleTransactionRepository : ISaleTransactionRepository
         if (saleTransaction.Status == SaleTransactionStatus.Completed)
         {
             await CheckReturnsAsync(saleTransaction, cancellationToken);
-            _dbContext.OutboxMessages.Add(OutboxMessage.SaleCompleted(saleTransaction));
+            var productNumbers = saleTransaction.LineItems.Where(li => li.ProductId is not null).Select(li => li.ProductId!.Value).Distinct().ToList();
+            var productIds = productNumbers.Count == 0
+                ? new Dictionary<int, Guid>()
+                : await _dbContext.Products.AsNoTracking().Where(p => productNumbers.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, p => p.SyncId, cancellationToken);
+            _dbContext.OutboxMessages.Add(OutboxMessage.SaleCompleted(saleTransaction, productIds));
             await TakeStockAsync(saleTransaction, cancellationToken);
             await new GiftCardLedger(_dbContext).ApplyAsync(saleTransaction, cancellationToken);
             await new AccountLedger(_dbContext).ApplyAsync(saleTransaction, cancellationToken);
@@ -62,8 +67,10 @@ public sealed class SaleTransactionRepository : ISaleTransactionRepository
 
         foreach (var (lineId, count) in returning)
         {
-            var original = sold.FirstOrDefault(l => l.Id == lineId)
-                ?? throw new InvalidOperationException("A returned item's original sale isn't on this register.");
+            // A sale from another register: the return screen checked it with Head Office (every register's returns).
+            var original = sold.FirstOrDefault(l => l.Id == lineId);
+            if (original is null)
+                continue;
             var alreadyBack = -earlier.Where(e => e.Id == lineId).Sum(e => e.Quantity);
             if (count > original.Quantity - alreadyBack)
                 throw new InvalidOperationException(

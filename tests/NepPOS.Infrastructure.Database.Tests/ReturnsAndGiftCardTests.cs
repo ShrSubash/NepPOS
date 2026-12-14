@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using NepPOS.Application.Abstractions;
@@ -175,4 +176,131 @@ public class ReturnsAndGiftCardTests : IDisposable
     }
 
     public void Dispose() => _connection.Dispose();
+}
+
+/// <summary>
+/// A sale made on REG-001 returned on REG-002 (or at another store): found through Head Office, played here by a fake
+/// that hands back REG-001's own sale event, with what came back from it on every till.
+/// </summary>
+public sealed class ReturnsFromAnotherTillTests : IDisposable
+{
+    private sealed class FakeHeadOffice(Func<string, long, NepPOS.Contracts.Sync.FoundSaleResponse?> find) : NepPOS.Application.Sync.IHeadOfficeClient
+    {
+        public Task<NepPOS.Contracts.Sync.ActivateResponse> ActivateAsync(string baseUrl, NepPOS.Contracts.Sync.ActivateRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<NepPOS.Contracts.Sync.SyncEventsResponse> SendEventsAsync(NepPOS.Application.Sync.HeadOfficeConnection connection, IReadOnlyList<NepPOS.Contracts.Sync.SyncEvent> events, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<NepPOS.Contracts.Sync.HeartbeatResponse> HeartbeatAsync(NepPOS.Application.Sync.HeadOfficeConnection connection, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<NepPOS.Contracts.Sync.FoundSaleResponse?> FindSaleAsync(NepPOS.Application.Sync.HeadOfficeConnection connection, string registerPart, long invoiceNumber, CancellationToken cancellationToken = default) =>
+            Task.FromResult(find(registerPart, invoiceNumber));
+    }
+
+    private sealed class Connected(bool connected) : NepPOS.Application.Sync.IHeadOfficeConnectionStore
+    {
+        public NepPOS.Application.Sync.HeadOfficeConnection? Load() => connected
+            ? new("https://ho.example", Guid.NewGuid(), "Nep Grocery", Guid.NewGuid(), "STORE-001", "Main", "REG-002", "npk_test", DateTime.UtcNow)
+            : null;
+        public void Save(NepPOS.Application.Sync.HeadOfficeConnection connection) { }
+        public void Clear() { }
+    }
+
+    private static readonly RegisterTerminal Reg1 = new("STORE-001", "REG-001");
+    private static readonly RegisterTerminal Reg2 = new("STORE-001", "REG-002");
+    private readonly SqliteConnection _one = new("DataSource=:memory:");
+    private readonly SqliteConnection _two = new("DataSource=:memory:");
+    private readonly Guid _riceId = Guid.NewGuid();
+    private NepPOS.Contracts.Sync.SyncEvent? _soldOnOne;
+    private List<NepPOS.Contracts.Sync.ReturnedLineV1> _returnedElsewhere = new();
+
+    public ReturnsFromAnotherTillTests()
+    {
+        foreach (var connection in new[] { _one, _two })
+        {
+            connection.Open();
+            using var db = new NepPosDbContext(Options(connection));
+            db.Database.EnsureCreated();
+            db.Products.Add(new Product { Name = "Rice 5kg", Price = 16m, Barcode = "9300000000042", SyncId = _riceId, StockOnHand = 10 });
+            db.SaveChanges();
+        }
+    }
+
+    public void Dispose()
+    {
+        _one.Dispose();
+        _two.Dispose();
+    }
+
+    private static DbContextOptions<NepPosDbContext> Options(SqliteConnection connection) =>
+        new DbContextOptionsBuilder<NepPosDbContext>().UseSqlite(connection).Options;
+
+    private ReturnsService ReturnsOnTwo(NepPosDbContext db, bool connected = true) =>
+        new(db, Reg2, new FakeHeadOffice((register, invoice) => register == "001" && invoice == 1 && _soldOnOne is not null
+            ? new NepPOS.Contracts.Sync.FoundSaleResponse(_soldOnOne, "Main", _returnedElsewhere)
+            : null), new Connected(connected));
+
+    /// <summary>REG-001 sells 3 rice for cash; its sale event is what Head Office would hold.</summary>
+    private async Task SellThreeRiceOnOneAsync()
+    {
+        await using var db = new NepPosDbContext(Options(_one));
+        var rice = await db.Products.SingleAsync();
+        var sale = new SaleTransaction("STORE-001", "REG-001", 1, "Ram");
+        sale.AddLineItem(new SaleLineItem("101", "Rice 5kg", 3, 16m, 0m, productId: rice.Id));
+        sale.RecordPayments(new[] { new SalePayment(TenderType.Cash, 48m, 50m, 2m) }, 0m);
+        sale.Complete(1);
+        await new SaleTransactionRepository(db).AddAsync(sale);
+        _soldOnOne = (await db.OutboxMessages.AsNoTracking().SingleAsync(o => o.Type == NepPOS.Contracts.Sync.SyncEventTypes.SaleCompleted)).ToSyncEvent();
+    }
+
+    [Fact]
+    public async Task A_receipt_from_another_till_is_found_and_counts_returns_made_on_every_till()
+    {
+        await SellThreeRiceOnOneAsync();
+        var lineId = (await new NepPosDbContext(Options(_one)).SaleLineItems.SingleAsync()).Id;
+        _returnedElsewhere = new() { new(lineId, "STORE-001", "REG-001", 1) };   // one came back at REG-001
+
+        await using var db = new NepPosDbContext(Options(_two));
+        var found = await ReturnsOnTwo(db).FindAsync("RT001-1");
+
+        Assert.NotNull(found);
+        Assert.Equal(("STORE-001", "REG-001", 1L), (found!.Sale.StoreId, found.Sale.RegisterId, found.Sale.InvoiceNumber));
+        var line = Assert.Single(found.Lines);
+        Assert.Equal(lineId, line.Line.Id);
+        Assert.Equal(2, line.Returnable);
+        Assert.Equal((await db.Products.SingleAsync()).Id, line.Line.ProductId);   // this till's own rice, so it goes back on stock here
+        Assert.Equal(TenderType.Cash, Assert.Single(found.Sale.Payments).TenderType);
+    }
+
+    [Fact]
+    public async Task Returning_it_here_puts_stock_back_here_and_the_next_look_counts_it()
+    {
+        await SellThreeRiceOnOneAsync();
+        await using (var db = new NepPosDbContext(Options(_two)))
+        {
+            var found = (await ReturnsOnTwo(db).FindAsync("RT001-1"))!;
+            var original = found.Lines[0].Line;
+            var refund = new SaleTransaction("STORE-001", "REG-002", 2, "Sita");
+            refund.AddLineItem(new SaleLineItem(original.Sku, original.ProductName, -2, original.UnitPriceIncGst, original.GstRate,
+                productId: original.ProductId, returnOfLineId: original.Id, returnReason: "Changed mind"));
+            refund.MarkAsReturnOf(found.Sale.Id, 1);
+            refund.RecordPayments(new[] { new SalePayment(TenderType.Cash, -32m, -32m, 0m) }, 0m);
+            refund.Complete(1);
+            await new SaleTransactionRepository(db).AddAsync(refund);
+        }
+
+        await using var check = new NepPosDbContext(Options(_two));
+        Assert.Equal(12m, (await check.Products.SingleAsync()).StockOnHand);
+        Assert.Equal(1, (await ReturnsOnTwo(check).FindAsync("RT001-1"))!.Lines[0].Returnable);
+        var sent = (await check.OutboxMessages.AsNoTracking().SingleAsync(o => o.Type == NepPOS.Contracts.Sync.SyncEventTypes.SaleCompleted)).ToSyncEvent();
+        var payload = sent.Payload.Deserialize<NepPOS.Contracts.Sync.SaleCompletedV1>(NepPOS.Contracts.Sync.SyncJson.Options)!;
+        Assert.NotNull(payload.ReturnOfSaleId);
+        Assert.NotNull(payload.Lines[0].ReturnOfLineId);
+    }
+
+    [Fact]
+    public async Task Offline_a_receipt_from_another_till_says_to_connect()
+    {
+        await SellThreeRiceOnOneAsync();
+        await using var db = new NepPosDbContext(Options(_two));
+
+        var problem = await Assert.ThrowsAsync<InvalidOperationException>(() => ReturnsOnTwo(db, connected: false).FindAsync("RT001-1"));
+        Assert.Contains("Connect this till to Head Office", problem.Message);
+    }
 }

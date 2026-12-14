@@ -7,6 +7,7 @@
 @inject IReturnsService Returns
 @inject IRegisterSettingsStore SettingsStore
 @inject CurrentUserSession Session
+@inject NepPOS.Application.Abstractions.RegisterTerminal Terminal
 
 @*
     Returns: scan the receipt (or type its invoice number), choose how many of each item come back and why,
@@ -62,6 +63,10 @@
             var days = _sale.DaysAgo(DateTime.UtcNow);
             <div class="rd-info">
                 <span>@_sale.Sale.CreatedAtUtc.ToLocalTime().ToString("ddd d MMM yyyy, h:mm tt") · @(days == 0 ? "today" : days == 1 ? "yesterday" : $"{days} days ago")</span>
+                @if (_sale.Sale.RegisterId != Terminal.RegisterId || _sale.Sale.StoreId != Terminal.StoreId)
+                {
+                    <span>Sold at @_sale.Sale.StoreId / @_sale.Sale.RegisterId</span>
+                }
                 @if (!string.IsNullOrEmpty(_sale.Sale.EmployeeName))
                 {
                     <span>Served by @_sale.Sale.EmployeeName</span>
@@ -170,7 +175,7 @@
             var found = await Returns.FindAsync(code);
             if (found is null)
             {
-                Show($"No sale found for \"{code.Trim()}\" on this register.", error: true);
+                Show($"No sale found for \"{code.Trim()}\". Scan the barcode on the receipt to find a sale from any till.", error: true);
                 return;
             }
             _sale = found;

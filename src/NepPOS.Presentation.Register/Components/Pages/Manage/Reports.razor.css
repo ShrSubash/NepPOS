@@ -21,7 +21,7 @@
     align-items: center;
     gap: 1rem;
     padding: 1rem 1.5rem;
-    background: #14162b;
+    background: #0b1f44;
     color: #fff;
 }
 
@@ -43,7 +43,7 @@
     margin-left: auto;
     background: #fff;
     border: none;
-    color: #14162b;
+    color: #0b1f44;
     font-weight: 700;
     padding: 0.6rem 1.2rem;
     border-radius: 8px;
@@ -117,7 +117,7 @@
     border-radius: 8px;
     padding: 0.55rem 0.7rem;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
     cursor: pointer;
     min-height: 40px;
 }
@@ -127,7 +127,7 @@
     }
 
     .option.active {
-        background: #6a5cff;
+        background: #003893;
         color: #fff;
     }
 
@@ -166,7 +166,7 @@
     gap: 0.6rem;
     padding: 0.35rem 0.2rem;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
     cursor: pointer;
 }
 
@@ -177,7 +177,7 @@
 
 .print {
     border: none;
-    background: #14162b;
+    background: #0b1f44;
     color: #fff;
     border-radius: 10px;
     padding: 0.8rem 1rem;
@@ -262,7 +262,7 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
     font-family: Consolas, "Courier New", monospace;
     font-size: 0.85rem;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .rline {
@@ -301,7 +301,7 @@
 .report-title {
     font-size: 1.35rem;
     font-weight: 700;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .report-sub {
@@ -326,8 +326,8 @@
 }
 
     .kpi.main {
-        background: #14162b;
-        border-color: #14162b;
+        background: #0b1f44;
+        border-color: #0b1f44;
     }
 
         .kpi.main .k-label,
@@ -359,7 +359,7 @@
 .k-value {
     font-size: 1.4rem;
     font-weight: 700;
-    color: #14162b;
+    color: #0b1f44;
     font-variant-numeric: tabular-nums;
 }
 
@@ -382,14 +382,14 @@
     border-radius: 999px;
     padding: 0.5rem 1rem;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
     cursor: pointer;
     min-height: 40px;
 }
 
     .tab.active {
-        background: #6a5cff;
-        border-color: #6a5cff;
+        background: #003893;
+        border-color: #003893;
         color: #fff;
     }
 
@@ -418,7 +418,7 @@
     .overview h3 {
         margin: 0 0 0.2rem;
         font-size: 0.95rem;
-        color: #14162b;
+        color: #0b1f44;
     }
 
 .bar-row {
@@ -446,7 +446,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: #14162b;
+    color: #0b1f44;
 }
 
     .bar-label small {
@@ -463,7 +463,7 @@
     .bar > span {
         display: block;
         height: 100%;
-        background: #6a5cff;
+        background: #003893;
         border-radius: 999px;
     }
 
@@ -471,14 +471,14 @@
     text-align: right;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .big {
     margin: 0;
     font-size: 1.4rem;
     font-weight: 700;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .none {
@@ -526,7 +526,7 @@
     .grid td {
         padding: 0.6rem 0.8rem;
         border-bottom: 1px solid #f0f1f6;
-        color: #14162b;
+        color: #0b1f44;
     }
 
     .grid .num,
@@ -567,7 +567,7 @@
         padding: 0.45rem 0.6rem;
         font-size: 0.8rem;
         min-height: 38px;
-        color: #14162b;
+        color: #0b1f44;
     }
 
 .email-note {
@@ -577,13 +577,13 @@
     padding: 0.35rem 0.2rem;
     font-size: 0.85rem;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
 }
 
     .email-note .link {
         border: none;
         background: none;
-        color: #6a5cff;
+        color: #003893;
         font-weight: 600;
         cursor: pointer;
         padding: 0;
@@ -633,7 +633,7 @@
     .panel h3 {
         margin: 0;
         font-size: 0.95rem;
-        color: #14162b;
+        color: #0b1f44;
     }
 
         .panel h3 .count {
@@ -699,7 +699,7 @@
 .col-label {
     font-size: 0.78rem;
     font-weight: 700;
-    color: #14162b;
+    color: #0b1f44;
     font-variant-numeric: tabular-nums;
 }
 
@@ -750,7 +750,7 @@
 }
 
 .least-name {
-    color: #14162b;
+    color: #0b1f44;
     line-height: 1.3;
 }
 

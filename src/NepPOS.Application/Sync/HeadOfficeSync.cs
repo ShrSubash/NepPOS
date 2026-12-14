@@ -63,6 +63,18 @@ public interface IHeadOfficeClient
     Task<SharedEventsResponse> GetSharedAsync(HeadOfficeConnection connection, SharedCursor after, CancellationToken cancellationToken = default) =>
         Task.FromResult(new SharedEventsResponse(Array.Empty<SharedEvent>(), after.Registers, false, after.Website));
 
+    /// <summary>
+    /// A sale made on another register of the business, by its receipt's register part ("002") and invoice number, with
+    /// what has come back from it on every register (GET /api/v1/sync/sales/find). Null when Head Office has no such sale.
+    /// </summary>
+    Task<FoundSaleResponse?> FindSaleAsync(HeadOfficeConnection connection, string registerPart, long invoiceNumber,
+        CancellationToken cancellationToken = default) => Task.FromResult<FoundSaleResponse?>(null);
+
+    /// <summary>Where these website orders are now at Head Office (only those moved on from Placed): POST /api/v1/sync/orders/statuses.</summary>
+    Task<IReadOnlyList<NepPOS.Contracts.Orders.WebOrderStatusV1>> GetOrderStatusesAsync(HeadOfficeConnection connection, IReadOnlyList<Guid> orderIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<NepPOS.Contracts.Orders.WebOrderStatusV1>>(Array.Empty<NepPOS.Contracts.Orders.WebOrderStatusV1>());
+
     /// <summary>The owner's stores (GET /api/v1/sync/stores), for sending transfers.</summary>
     Task<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>> GetStoresAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>>(Array.Empty<NepPOS.Contracts.Orders.StoreRef>());
@@ -108,6 +120,14 @@ public interface ISharedDataStore
     /// in one save. Returns how many changed something.
     /// </summary>
     Task<int> ApplyAsync(IReadOnlyList<SharedEvent> events, SharedCursor next, CancellationToken cancellationToken = default);
+
+    /// <summary>The website orders still open here (to ask Head Office where they are now).</summary>
+    Task<IReadOnlyList<Guid>> OpenOrderIdsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Array.Empty<Guid>());
+
+    /// <summary>Applies where Head Office says these orders are now (a finished order never reopens). Returns how many changed.</summary>
+    Task<int> CatchUpOrdersAsync(IReadOnlyList<NepPOS.Contracts.Orders.WebOrderStatusV1> statuses, CancellationToken cancellationToken = default) =>
+        Task.FromResult(0);
 }
 
 /// <summary>The register's outbox (integration step 1) as the sync sees it.</summary>
@@ -200,6 +220,11 @@ public sealed class SyncService
                 if (!answer.More)
                     break;
             }
+
+            // Orders still open here that Head Office has moved on (a status that arrived before its order was missed).
+            var open = await _shared.OpenOrderIdsAsync(cancellationToken);
+            if (open.Count > 0)
+                received += await _shared.CatchUpOrdersAsync(await _client.GetOrderStatusesAsync(connection, open, cancellationToken), cancellationToken);
             return new SyncRunResult(SyncOutcome.UpToDate, 0, 0, null, received);
         }
         catch (HeadOfficeException ex) when (ex.Problem == HeadOfficeProblem.Unauthorized)

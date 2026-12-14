@@ -48,3 +48,34 @@ h1:focus {
     .blazor-error-boundary::after {
         content: "An error has occurred.";
     }
+
+/* NepPOS colours, from the flag of Nepal: crimson for actions, blue for selection and links, on white.
+   Bootstrap's primary follows them, so its buttons, links and focus rings match the till's own screens. */
+:root {
+    --np-crimson: #dc143c;
+    --np-crimson-dark: #a3122a;
+    --np-blue: #003893;
+    --np-blue-deep: #002868;
+    --bs-primary: #dc143c;
+    --bs-primary-rgb: 220, 20, 60;
+    --bs-link-color: #003893;
+    --bs-link-color-rgb: 0, 56, 147;
+    --bs-link-hover-color: #002868;
+    --bs-focus-ring-color: rgba(0, 56, 147, 0.25);
+}
+
+.btn-primary {
+    --bs-btn-bg: #dc143c;
+    --bs-btn-border-color: #dc143c;
+    --bs-btn-hover-bg: #a3122a;
+    --bs-btn-hover-border-color: #a3122a;
+    --bs-btn-active-bg: #a3122a;
+    --bs-btn-active-border-color: #a3122a;
+    --bs-btn-disabled-bg: #dc143c;
+    --bs-btn-disabled-border-color: #dc143c;
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: #5b8de8;
+    box-shadow: 0 0 0 0.25rem rgba(0, 56, 147, 0.25);
+}

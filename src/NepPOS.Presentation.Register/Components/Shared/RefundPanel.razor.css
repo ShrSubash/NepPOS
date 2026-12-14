@@ -2,7 +2,7 @@
     position: fixed;
     inset: 0;
     z-index: 900;
-    background: rgba(13, 15, 34, 0.55);
+    background: rgba(0, 26, 69, 0.55);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -37,7 +37,7 @@
     font-size: 2rem;
     font-weight: 700;
     text-align: right;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .keypad {
@@ -59,7 +59,7 @@
     background: #fff;
     font-size: 1.6rem;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
     min-height: 64px;
     touch-action: manipulation;
     cursor: pointer;
@@ -71,12 +71,12 @@
 
     .key.quick {
         font-size: 1.1rem;
-        background: #14162b;
+        background: #0b1f44;
         color: #fff;
     }
 
     .key.exact {
-        background: #6a5cff;
+        background: #003893;
         font-size: 0.95rem;
     }
 
@@ -96,7 +96,7 @@
 .due {
     font-size: 3rem;
     font-weight: 800;
-    color: #14162b;
+    color: #0b1f44;
     line-height: 1.1;
 }
 
@@ -117,7 +117,7 @@
         display: flex;
         justify-content: space-between;
         padding: 4px 0;
-        color: #14162b;
+        color: #0b1f44;
     }
 
 .msg {
@@ -153,7 +153,7 @@
 }
 
     .tender.eftpos {
-        background: linear-gradient(135deg, #6a5cff, #3ee0d8);
+        background: linear-gradient(135deg, #dc143c, #a3122a);
     }
 
     .tender.cash {
@@ -186,15 +186,15 @@ button:disabled {
     background: #fff;
     padding: 14px;
     font-weight: 600;
-    color: #14162b;
+    color: #0b1f44;
     cursor: pointer;
 }
 
 .btn-grad {
     border: 0;
     border-radius: 12px;
-    color: #0d0f22;
-    background: linear-gradient(135deg, #6a5cff, #3ee0d8);
+    color: #fff;
+    background: linear-gradient(135deg, #dc143c, #a3122a);
     font-weight: 700;
     padding: 14px;
     cursor: pointer;
@@ -216,7 +216,7 @@ button:disabled {
     justify-content: center;
     gap: 18px;
     font-size: 1.3rem;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .spinner {
@@ -224,7 +224,7 @@ button:disabled {
     height: 54px;
     border-radius: 50%;
     border: 5px solid #d9dbea;
-    border-top-color: #6a5cff;
+    border-top-color: #003893;
     animation: spin 1s linear infinite;
 }
 
@@ -251,7 +251,7 @@ button:disabled {
 .done-amount {
     font-size: 5rem;
     font-weight: 800;
-    color: #14162b;
+    color: #0b1f44;
 }
 
 .done-actions {
@@ -304,7 +304,7 @@ button:disabled {
 .tender.credit { background: linear-gradient(135deg, #b46cff, #ff7eb3); }
 .tender.other { background: linear-gradient(135deg, #2f3b5c, #55607f); }
 .rf-card { grid-column: 1 / -1; background: #fff; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
-.rf-card h3 { margin: 0; color: #14162b; }
+.rf-card h3 { margin: 0; color: #0b1f44; }
 .rf-card p { margin: 0; color: #3b3f5c; line-height: 1.45; }
 .rf-card label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .rf-card input { min-height: 52px; padding: 0 12px; border: 1px solid #d5d8e5; border-radius: 12px; font-size: 1.1rem; }
@@ -315,5 +315,5 @@ button:disabled {
 .rf-manual { margin-top: 0.75rem; color: #6b6f8a; }
 .rf-manual summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; }
 .rf-manual label { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.5rem 0; }
-.spinner-inline { display: inline-block; width: 16px; height: 16px; border: 2px solid #c9c4ff; border-top-color: #6a5cff; border-radius: 50%; animation: rfspin 0.8s linear infinite; vertical-align: -3px; margin-right: 6px; }
+.spinner-inline { display: inline-block; width: 16px; height: 16px; border: 2px solid #c9c4ff; border-top-color: #003893; border-radius: 50%; animation: rfspin 0.8s linear infinite; vertical-align: -3px; margin-right: 6px; }
 @keyframes rfspin { to { transform: rotate(360deg); } }

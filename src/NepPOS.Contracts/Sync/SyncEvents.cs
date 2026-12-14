@@ -93,11 +93,17 @@ public sealed record SaleCompletedV1(
     IReadOnlyList<SaleLineV1> Lines,
     IReadOnlyList<SalePaymentV1> Payments,
     long? ReturnOfInvoice = null,
-    Guid? CustomerId = null)
+    Guid? CustomerId = null,
+    Guid? ReturnOfSaleId = null)
 {
     public const int Version = 1;
 }
 
+/// <summary>
+/// One line of a sale. The fields after <paramref name="LineTotalIncGst"/> (null from registers before they were added)
+/// let another register of the business take a return of this sale: the line's id, the product's id across systems,
+/// how many singles it holds, its discount, the gift card it sold, and on a return the line it brings back.
+/// </summary>
 public sealed record SaleLineV1(
     string Sku,
     string Name,
@@ -105,7 +111,22 @@ public sealed record SaleLineV1(
     int Quantity,
     decimal UnitPriceIncGst,
     decimal GstRate,
-    decimal LineTotalIncGst);
+    decimal LineTotalIncGst,
+    Guid? LineId = null,
+    Guid? ProductId = null,
+    int? PackUnits = null,
+    decimal? Discount = null,
+    string? GiftCardCode = null,
+    Guid? ReturnOfLineId = null);
+
+/// <summary>
+/// GET /api/v1/sync/sales/find: a sale made on another register of the business, found by its receipt, so it can be
+/// returned here. <paramref name="Returned"/> is what has come back from it so far, on any register.
+/// </summary>
+public sealed record FoundSaleResponse(SyncEvent Sale, string StoreName, IReadOnlyList<ReturnedLineV1> Returned);
+
+/// <summary>Items of one line of a sale brought back on a register (<paramref name="Quantity"/> is positive).</summary>
+public sealed record ReturnedLineV1(Guid LineId, string StoreId, string RegisterId, int Quantity);
 
 /// <summary>One tender. Card details are the masked number and auth code only: never a full card number.</summary>
 public sealed record SalePaymentV1(
@@ -116,7 +137,8 @@ public sealed record SalePaymentV1(
     string? AuthCode,
     string? CardType,
     string? MaskedPan,
-    string? TenderName = null);
+    string? TenderName = null,
+    string? Reference = null);
 
 /// <summary>Version 1 of <c>journal.recorded</c>: one journal line, as the register's Journal screen shows it.</summary>
 public sealed record JournalRecordedV1(
