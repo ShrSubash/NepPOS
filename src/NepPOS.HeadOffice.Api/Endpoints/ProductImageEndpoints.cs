@@ -12,9 +12,18 @@ namespace NepPOS.HeadOffice.Api.Endpoints;
 /// </summary>
 public static class ProductImageEndpoints
 {
-    /// <summary>Register key: PUT /api/v1/catalog/products/{productId}/image with the picture as the body.</summary>
-    public static void MapProductImageUpload(this RouteGroupBuilder signedIn) =>
+    /// <summary>
+    /// Register key: PUT /api/v1/catalog/products/{productId}/image with the picture as the body; and the same reads as the
+    /// website (GET /api/v1/sync/images, GET /api/v1/sync/images/{productId}), so the business's other tills get the pictures.
+    /// </summary>
+    public static void MapProductImageUpload(this RouteGroupBuilder signedIn)
+    {
         signedIn.MapPut("/catalog/products/{productId:guid}/image", UploadAsync);
+        signedIn.MapGet("/sync/images", (long? after, HttpContext http, HeadOfficeDbContext db, CancellationToken ct) =>
+            ChangesForAsync(RegisterIdentity.From(http.User).TenantId, after, db, ct));
+        signedIn.MapGet("/sync/images/{productId:guid}", (Guid productId, HttpContext http, HeadOfficeDbContext db, CancellationToken ct) =>
+            DownloadForAsync(RegisterIdentity.From(http.User).TenantId, productId, http, db, ct));
+    }
 
     /// <summary>Website key: which pictures changed, and each picture's bytes.</summary>
     public static void MapProductImageReads(this RouteGroupBuilder website)
@@ -64,9 +73,11 @@ public static class ProductImageEndpoints
         return Results.Ok(new { Sha256 = sha, Changed = true });
     }
 
-    internal static async Task<IResult> ChangesAsync(long? after, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
+    internal static Task<IResult> ChangesAsync(long? after, HttpContext http, HeadOfficeDbContext db, CancellationToken ct) =>
+        ChangesForAsync(WebsiteApiKeyHandler.TenantOf(http.User), after, db, ct);
+
+    private static async Task<IResult> ChangesForAsync(Guid tenantId, long? after, HeadOfficeDbContext db, CancellationToken ct)
     {
-        var tenantId = WebsiteApiKeyHandler.TenantOf(http.User);
         var from = Math.Max(0, after ?? 0);
         var rows = await db.ProductImages.AsNoTracking()
             .Where(i => i.TenantId == tenantId && i.Id > from)
@@ -80,9 +91,11 @@ public static class ProductImageEndpoints
         return Results.Ok(new CatalogImageChanges(rows, rows.Count > 0 ? rows[^1].ChangeNumber : from, more));
     }
 
-    internal static async Task<IResult> DownloadAsync(Guid productId, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
+    internal static Task<IResult> DownloadAsync(Guid productId, HttpContext http, HeadOfficeDbContext db, CancellationToken ct) =>
+        DownloadForAsync(WebsiteApiKeyHandler.TenantOf(http.User), productId, http, db, ct);
+
+    private static async Task<IResult> DownloadForAsync(Guid tenantId, Guid productId, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
     {
-        var tenantId = WebsiteApiKeyHandler.TenantOf(http.User);
         var image = await db.ProductImages.AsNoTracking()
             .Where(i => i.TenantId == tenantId && i.ProductId == productId)
             .Select(i => new { i.Data, i.ContentType, i.Sha256 })

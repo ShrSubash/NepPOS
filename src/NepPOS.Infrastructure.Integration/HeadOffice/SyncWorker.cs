@@ -77,6 +77,13 @@ public sealed class SyncWorker : IDisposable
                 if (result.Outcome is SyncOutcome.UpToDate)
                 {
                     var pulled = await sync.PullSharedAsync(_stop.Token);
+
+                    // Product pictures chosen on the other tills (a failure here never stops the sync).
+                    if (scope.ServiceProvider.GetService<IProductPictureSync>() is { } pictures)
+                    {
+                        try { await pictures.PullAsync(_stop.Token); }
+                        catch (HeadOfficeException ex) { _logger.LogInformation("Product pictures not fetched now: {Problem}", ex.Message); }
+                    }
                     result = pulled.Outcome is SyncOutcome.UpToDate
                         ? result with { Received = pulled.Received }
                         : result with { Outcome = pulled.Outcome, Problem = pulled.Problem, Received = pulled.Received };

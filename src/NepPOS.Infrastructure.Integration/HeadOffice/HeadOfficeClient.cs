@@ -78,6 +78,40 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
         return await SendAsync<List<NepPOS.Contracts.Orders.WebOrderStatusV1>>(message, cancellationToken);
     }
 
+    public async Task<NepPOS.Contracts.Catalog.CatalogImageChanges> GetPictureChangesAsync(HeadOfficeConnection connection, long after,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        return await SendAsync<NepPOS.Contracts.Catalog.CatalogImageChanges>(
+            Authorised(connection, HttpMethod.Get, $"api/v1/sync/images?after={Math.Max(0, after)}"), cancellationToken);
+    }
+
+    public async Task<byte[]?> DownloadPictureAsync(HeadOfficeConnection connection, Guid productId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(Authorised(connection, HttpMethod.Get, $"api/v1/sync/images/{productId}"), cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new HeadOfficeException(HeadOfficeProblem.Unreachable, "Can't reach Head Office. Check the internet connection and the address.", ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new HeadOfficeException(HeadOfficeProblem.Unreachable, "Head Office didn't answer within 30 seconds.", ex);
+        }
+        using (response)
+        {
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return null;
+            if (!response.IsSuccessStatusCode)
+                throw new HeadOfficeException(HeadOfficeProblem.Unreachable, $"Head Office couldn't send the picture ({(int)response.StatusCode}).");
+            return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        }
+    }
+
     public async Task<IReadOnlyList<NepPOS.Contracts.Orders.StoreRef>> GetStoresAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);

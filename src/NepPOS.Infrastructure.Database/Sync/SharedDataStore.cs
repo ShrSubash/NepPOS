@@ -142,7 +142,9 @@ public sealed class SharedDataStore : ISharedDataStore
         if (p.PointsPerUnit is { } points) product.PointsPerUnit = points;
         if (p.ReorderPoint is not null) product.ReorderPoint = p.ReorderPoint;
         if (p.ReorderQuantity is not null) product.ReorderQuantity = p.ReorderQuantity;
-        if (p.ImageUrl is not null) product.ImageUrl = Cut(p.ImageUrl, 500);
+        // A web address is the same everywhere; a file path is the other PC's file (its picture comes from Head Office instead).
+        if (p.ImageUrl is { } url && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+            product.ImageUrl = Cut(url, 500);
 
         await ApplyPacksAsync(product, p, cancellationToken);
         return true;
