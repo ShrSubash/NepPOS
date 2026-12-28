@@ -187,6 +187,12 @@ public static class MauiProgram
 
         // Email (Manage → Email): settings with the password encrypted, and an outbox that sends in the background.
         builder.Services.AddSingleton<IEmailSettingsStore, JsonEmailSettingsStore>();
+        builder.Services.AddSingleton<NepPOS.Application.Sms.ISmsSettingsStore>(sp =>
+            new NepPOS.Infrastructure.Adapters.Sms.JsonSmsSettingsStore(
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<NepPOS.Infrastructure.Adapters.Sms.JsonSmsSettingsStore>>()));
+        builder.Services.AddSingleton<NepPOS.Application.Sms.ISmsSender>(sp =>
+            new NepPOS.Infrastructure.Adapters.Sms.HttpSmsSender(new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<NepPOS.Infrastructure.Adapters.Sms.HttpSmsSender>>()));
         builder.Services.AddSingleton<FileEmailOutbox>();
         builder.Services.AddSingleton<IEmailOutbox>(sp => sp.GetRequiredService<FileEmailOutbox>());
 

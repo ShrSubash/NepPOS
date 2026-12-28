@@ -34,6 +34,9 @@ public sealed class Customer
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>They said yes to offers by text (Manage → SMS offers sends only to these).</summary>
+    public bool SmsOffers { get; set; }
+
     /// <summary>What they owe now, across all stores: charges less payments and credits (see <see cref="CustomerAccountEntry"/>).</summary>
     public decimal Balance { get; set; }
 

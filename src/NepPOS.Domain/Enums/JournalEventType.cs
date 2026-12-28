@@ -67,5 +67,8 @@ public enum JournalEventType
     ManagerApproved,
 
     /// <summary>An item's price changed on a sale (old and new price, reason, who approved).</summary>
-    PriceChanged
+    PriceChanged,
+
+    /// <summary>SMS offers sent (Manage → SMS offers): how many, the text, and who sent them.</summary>
+    SmsSent
 }

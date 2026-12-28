@@ -276,7 +276,8 @@ public sealed record CustomerChangedV1(
     int TermsDays,
     bool IsActive,
     DateTime CreatedUtc,
-    DateTime UpdatedUtc)
+    DateTime UpdatedUtc,
+    bool? SmsOffers = null)
 {
     public const int Version = 1;
 }

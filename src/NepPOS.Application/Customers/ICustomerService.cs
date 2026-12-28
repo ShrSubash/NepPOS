@@ -17,7 +17,8 @@ public sealed record CustomerInput(
     bool IsAccount,
     decimal CreditLimit,
     int TermsDays,
-    bool IsActive = true);
+    bool IsActive = true,
+    bool? SmsOffers = null);
 
 /// <summary>A customer's account: every line, newest first, and how overdue it is.</summary>
 public sealed record CustomerStatement(Customer Customer, IReadOnlyList<CustomerAccountEntry> Entries, Ageing Ageing);
@@ -41,6 +42,9 @@ public interface ICustomerService
 
     /// <summary>Adds or updates a customer and sends it to the other stores. Throws with a message a person can act on.</summary>
     Task<Customer> SaveAsync(CustomerInput input, CancellationToken cancellationToken = default);
+
+    /// <summary>Active customers who said yes to offers by text and have a phone number (Manage → SMS offers).</summary>
+    Task<IReadOnlyList<Customer>> SmsOfferListAsync(CancellationToken cancellationToken = default);
 
     Task<CustomerStatement?> StatementAsync(Guid id, CancellationToken cancellationToken = default);
 

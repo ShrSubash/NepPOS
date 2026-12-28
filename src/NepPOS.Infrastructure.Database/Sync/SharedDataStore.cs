@@ -347,6 +347,8 @@ public sealed class SharedDataStore : ISharedDataStore
         customer.CreditLimit = c.CreditLimit;
         customer.TermsDays = c.TermsDays;
         customer.IsActive = c.IsActive;
+        if (c.SmsOffers is { } sms)
+            customer.SmsOffers = sms;   // null: a website sign-up or an older register, which doesn't say
         customer.UpdatedUtc = updated;
         return true;
     }
