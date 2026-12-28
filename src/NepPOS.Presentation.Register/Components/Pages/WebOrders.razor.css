@@ -251,3 +251,11 @@
 }
 
 .wo-label-row { align-items: center; gap: .75rem; margin: .4rem 0 .8rem; }
+
+/* Scan to pack */
+.wo-scan { margin: .6rem 0; }
+.wo-scan input { width: 100%; min-height: 3rem; font-size: 1.1rem; padding: 0 .8rem; border-radius: .6rem; border: 2px solid var(--accent, #c8102e); }
+.wo-scan-result { margin-top: .4rem; padding: .6rem .8rem; border-radius: .5rem; font-weight: 600; font-size: 1.05rem; }
+.wo-scan-result.good { background: #e7f6ec; color: #17633a; }
+.wo-scan-result.bad { background: #fde8ea; color: #a01025; }
+.wo-short { margin: .4rem 0; font-weight: 600; }

@@ -11,6 +11,8 @@
 @inject NavigationManager Nav
 @inject NepPOS.Application.Hardware.IRegisterSettingsStore SettingsStore
 @inject NepPOS.Application.Hardware.ILocalHardwareService Hardware
+@inject NepPOS.Application.Scanning.ScanResolutionService ScanResolver
+@inject NepPOS.Application.Catalog.IProductCatalogService Catalog
 
 @if (Session.Employee is null)
 {
@@ -84,6 +86,23 @@ else
                                 <button @onclick="() => Bags = Math.Min(NepPOS.Application.Hardware.AddressLabels.MaxBags, Bags + 1)">+</button>
                             </span>
                             <button class="chip" disabled="@PrintingLabels" @onclick="() => PrintLabelsAsync(order)">🏷 Print @(Bags == 1 ? "label" : $"{Bags} labels")</button>
+                            @if (order.IsOpen)
+                            {
+                                <button class="chip" disabled="@PrintingPickList" @onclick="() => PrintPickListAsync(order)">🖨 Pick list</button>
+                            }
+                        </div>
+                    }
+
+                    @if (CanPick)
+                    {
+                        @* Scan to pack: a barcode scanner types the code and Enter here. *@
+                        <div class="wo-scan">
+                            <input @ref="ScanBox" @bind="ScanText" @bind:event="oninput" @onkeydown="ScanKeyAsync"
+                                   placeholder="Scan each item as it goes in the bag" autocomplete="off" />
+                            @if (ScanResult is { } scanned)
+                            {
+                                <div class="wo-scan-result @(scanned.IsProblem ? "bad" : "good")">@scanned.Message</div>
+                            }
                         </div>
                     }
 
@@ -135,7 +154,11 @@ else
                         case WebOrderStatus.Picking:
                             <p class="field-note">Tap − for anything you can't find. The customer only pays for what's found.</p>
                             <div class="test-row">
-                                <button class="save-btn big" @onclick="ReadyAsync">Packed — ready</button>
+                                @if (ShortWarning is { } shortText)
+                                {
+                                    <p class="neg wo-short">@shortText</p>
+                                }
+                                <button class="save-btn big" @onclick="ReadyAsync">@(ShortWarning is null ? "Packed — ready" : "Send as it is — ready")</button>
                                 <button class="chip" @onclick="SavePicksAsync">Save for later</button>
                                 <button class="chip danger" @onclick="() => Cancelling = true">Cancel order</button>
                             </div>
@@ -205,6 +228,14 @@ else
     private bool IsError;
     private int Bags = 1;
     private bool PrintingLabels;
+    private bool PrintingPickList;
+    private ElementReference ScanBox;
+    private string ScanText = "";
+    private NepPOS.Application.Orders.PackScanResult? ScanResult;
+    private bool FocusScan;
+
+    /// <summary>Set by the first "Packed — ready" when items are short; the second press sends the order as it is.</summary>
+    private string? ShortWarning;
 
     private bool CanPick => Selected?.Status is WebOrderStatus.Picking;
 
@@ -234,6 +265,9 @@ else
         Selected = await Orders.GetAsync(id);
         Found.Clear();
         Cancelling = false;
+        ShortWarning = null;
+        ScanResult = null;
+        FocusScan = Selected?.Status is WebOrderStatus.Picking;
         if (Selected is not null)
             foreach (var line in Selected.Lines)
                 Found[line.Id] = line.Supplied;
@@ -241,7 +275,64 @@ else
 
     private int FoundOf(WebOrderLine line) => Found.TryGetValue(line.Id, out var found) ? found : line.Supplied;
 
-    private void Step(WebOrderLine line, int by) => Found[line.Id] = Math.Clamp(FoundOf(line) + by, 0, line.Quantity);
+    private void Step(WebOrderLine line, int by)
+    {
+        Found[line.Id] = Math.Clamp(FoundOf(line) + by, 0, line.Quantity);
+        ShortWarning = null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!FocusScan || !CanPick) return;
+        FocusScan = false;
+        try { await ScanBox.FocusAsync(); }
+        catch (InvalidOperationException) { /* the box isn't on screen yet */ }
+    }
+
+    /// <summary>A scanned item: counted into its line, or a red message when it isn't in the order or is one too many.</summary>
+    private async Task ScanKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter" || Selected is not { } order) return;
+        var code = ScanText.Trim();
+        ScanText = "";
+        FocusScan = true;
+        if (code.Length == 0) return;
+
+        var result = await ScanResolver.ResolveAsync(code);
+        var (product, units) = result.Payload switch
+        {
+            ProductVariant variant => ((Product?)variant.Product, Math.Max(1, variant.UnitQuantity)),
+            NepPOS.Application.Scanning.PricedItem priced => (priced.Product, 1),
+            Product item => (item, 1),
+            _ => ((Product?)null, 0)
+        };
+        ScanResult = product is null
+            ? NepPOS.Application.Orders.PackScanResult.Problem($"Nothing found for {code}.")
+            : NepPOS.Application.Orders.PackScan.Count(order, product, units, Found);
+        ShortWarning = null;
+    }
+
+    /// <summary>The order on the receipt printer, grouped by department, to take round the shelves.</summary>
+    private async Task PrintPickListAsync(WebOrder order)
+    {
+        PrintingPickList = true;
+        try
+        {
+            var ids = order.Lines.Where(l => l.ProductSyncId is not null).Select(l => l.ProductSyncId!.Value).ToHashSet();
+            var departments = (await Catalog.GetAllActiveAsync())
+                .Where(p => ids.Contains(p.SyncId))
+                .GroupBy(p => p.SyncId)
+                .ToDictionary(g => g.Key, g => g.First().Category);
+            var settings = SettingsStore.Load();
+            var result = await Hardware.PrintReceiptAsync(
+                NepPOS.Application.Hardware.ReceiptBuilder.BuildPickList(order, departments, settings.Store, settings.Printer.LineWidth));
+            (Message, IsError) = result.Succeeded ? ("Pick list printed.", false) : (result.Message ?? "Pick list not printed.", true);
+        }
+        finally
+        {
+            PrintingPickList = false;
+        }
+    }
 
     private Task StartAsync() => RunAsync(() => Orders.StartPickingAsync(Selected!.Id, Session.Employee?.FullName), "Picking. The website shows the customer it's being packed.");
 
@@ -250,6 +341,18 @@ else
     private async Task ReadyAsync()
     {
         var order = Selected;
+        // Anything still short: say what, and send it only on the second press (the customer is refunded the rest).
+        if (order is not null && ShortWarning is null)
+        {
+            var missing = NepPOS.Application.Orders.PackScan.Short(order, Found);
+            if (missing.Count > 0)
+            {
+                ShortWarning = "Still short: " + string.Join(", ", missing.Take(4).Select(m => $"{m.Missing} × {m.Line.Name}"))
+                               + (missing.Count > 4 ? $" and {missing.Count - 4} more" : "") + ". Pack them, or press again to send it without them.";
+                return;
+            }
+        }
+
         await RunAsync(async () =>
         {
             await Orders.SavePickedAsync(Selected!.Id, Found);
