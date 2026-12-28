@@ -175,6 +175,13 @@
                             <span class="t-sub">or store credit</span>
                         </button>
                     }
+                    @if (CanPayWithPoints)
+                    {
+                        <button class="tender points" disabled="@IsBusy" @onclick="PayPointsAsync">
+                            <span class="t-title">POINTS</span>
+                            <span class="t-sub">@Customer!.LoyaltyPoints.ToString("N0") = @NepPOS.Application.Loyalty.LoyaltyRules.ValueOf(Customer.LoyaltyPoints, _loyalty).ToString("C")</span>
+                        </button>
+                    }
                     @if (CanChargeAccount)
                     {
                         <button class="tender account" disabled="@IsBusy" @onclick="PayAccountAsync">
@@ -268,19 +275,44 @@
 
     // Gift cards, store credit and the owner's own tenders (Manage → Payment types).
     private PaymentTypeSettings _paymentTypes = new();
+    private NepPOS.Application.Loyalty.LoyaltySettings _loyalty = new();
     private bool _voucherEntry;
     private OtherTender? _otherPending;
     private string _code = "";
     private ElementReference _codeInput;
     private bool _focusCode;
 
-    private bool MoreTenders => _paymentTypes.GiftCards || _paymentTypes.StoreCredit || _paymentTypes.Others.Count > 0 || CanChargeAccount;
+    private bool MoreTenders => _paymentTypes.GiftCards || _paymentTypes.StoreCredit || _paymentTypes.Others.Count > 0 || CanChargeAccount || CanPayWithPoints;
 
     // Paying an account off can't itself go on the account.
     private bool CanChargeAccount => _paymentTypes.Accounts && Customer is { IsAccount: true, IsActive: true }
                                      && !Sale.LineItems.Any(NepPOS.Application.Customers.AccountPayment.IsAccountPayment);
 
     private bool IsManager => Session.Employee?.Role >= EmployeeRole.Manager;
+
+    private bool CanPayWithPoints => _loyalty.Enabled && Customer is { IsActive: true, LoyaltyPoints: > 0 } && Sale.GrandTotal > 0
+                                     && !_session.Payments.Any(p => p.TenderType == TenderType.Points);
+
+    /// <summary>Pays the amount (or all that's due, up to what the points are worth) with the customer's points.</summary>
+    private async Task PayPointsAsync()
+    {
+        if (IsBusy || Customer is null) return;
+        var (amount, points, problem) = NepPOS.Application.Loyalty.LoyaltyRules.Spend(Customer.LoyaltyPoints, EntryAmount, _session.Remaining, _loyalty);
+        if (problem is not null) { ShowError(problem); return; }
+        try
+        {
+            _session.AddPoints(points, amount);
+            _entryDigits = string.Empty;
+            if (_session.IsComplete)
+                await SaveAsync();
+            else
+                ShowInfo($"{points:N0} points paid {amount:C}. {_session.Remaining:C} still due.");
+        }
+        catch (InvalidOperationException ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
 
     /// <summary>
     /// Charges the amount (or all that's due) to the customer's account. Over their credit limit, or while they have
@@ -331,6 +363,7 @@
         _printThisSale = settings.Printer.AutoPrint;
         _cardSlipMode = settings.Printer.CustomerCardSlip;
         _paymentTypes = settings.PaymentTypes;
+        _loyalty = settings.Loyalty;
         InitEmailReceipt();
     }
 

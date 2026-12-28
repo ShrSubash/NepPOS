@@ -23,6 +23,7 @@ public static class WebsiteAccountEndpoints
         website.MapGet("/customers/purchases", PurchasesAsync);
         website.MapPost("/customers", SignUpAsync);
         website.MapGet("/customers/{id:guid}/account", StatementAsync);
+        website.MapPost("/customers/{id:guid}/points", PointsBalanceAsync);
         website.MapGet("/giftcards/{code}", GetGiftCardAsync);
         website.MapPost("/giftcards/store-credit", IssueStoreCreditAsync);
         website.MapPost("/giftcards/{code}/redeem", (string code, GiftCardChangeRequest request, HttpContext http, HeadOfficeDbContext db, CancellationToken ct) =>
@@ -82,10 +83,42 @@ public static class WebsiteAccountEndpoints
             if (sale?.CustomerId is not { } customerId || customerId == Guid.Empty)
                 continue;
             purchases.Add(new CustomerPurchase(row.Id, customerId, sale.SaleId, sale.InvoiceNumber, sale.Total,
-                Utc(row.OccurredAtUtc), row.StoreId));
+                Utc(row.OccurredAtUtc), row.StoreId, PointsUsedOn(sale)));
         }
 
         return Results.Ok(new CustomerPurchaseChanges(purchases, page.Count > 0 ? page[^1].Id : from, more));
+    }
+
+    /// <summary>Points paid with on a sale (a points refund counts negative): the payments' references hold how many.</summary>
+    internal static int PointsUsedOn(SaleCompletedV1 sale) =>
+        sale.Payments.Where(p => p.Tender == "Points")
+            .Sum(p => int.TryParse(p.Reference, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var points)
+                ? (p.Amount < 0 ? -points : points) : 0);
+
+    /// <summary>
+    /// The website's points balance for a customer, when the website gives the points. The registers should show
+    /// that balance less points used in store that the website hasn't counted yet; any difference is sent to every
+    /// register as one "Website" change. Repeating it changes nothing.
+    /// </summary>
+    internal static async Task<IResult> PointsBalanceAsync(Guid id, PointsBalanceRequest request, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
+    {
+        var tenantId = WebsiteApiKeyHandler.TenantOf(http.User);
+        if (request.Balance < 0)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["balance"] = new[] { "The balance can't be negative." } });
+        var customer = await db.SharedCustomers.FirstOrDefaultAsync(c => c.TenantId == tenantId && c.CustomerId == id, ct);
+        if (customer is null)
+            return Results.NotFound();
+
+        var notCountedYet = Math.Max(0, customer.PointsUsedInStore - request.PointsUsedSeen);
+        var target = Math.Max(0, request.Balance - notCountedYet);
+        var change = target - customer.Points;
+        if (change != 0)
+        {
+            var payload = new PointsMovedV1(id, change, "Website", null, null, DateTime.UtcNow, "Balance from the website");
+            await RecordAsync(db, http, tenantId, Guid.NewGuid(), SyncEventTypes.PointsMoved, payload, ct);
+            await db.SaveChangesAsync(ct);
+        }
+        return Results.Ok(new PointsBalanceResult(id, customer.Points));
     }
 
     /// <summary>A website sign-up becomes a customer at every register (or links to the one with the same email).</summary>

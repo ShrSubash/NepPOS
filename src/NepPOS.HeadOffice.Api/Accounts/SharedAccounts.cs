@@ -35,6 +35,9 @@ public static class SharedAccounts
                 SyncEventTypes.GiftCardMoved when e.Payload.Deserialize<GiftCardMovedV1>(SyncJson.Options) is not
                     { Code: { Length: > 0 and <= 20 } }
                     => "A gift card movement needs a code (up to 20).",
+                SyncEventTypes.PointsMoved when e.Payload.Deserialize<PointsMovedV1>(SyncJson.Options) is not
+                    { CustomerId: var who, Kind: { Length: > 0 and <= 20 } } || who == Guid.Empty
+                    => "A points change needs a customerId and a kind.",
                 _ => null
             };
         }
@@ -59,6 +62,9 @@ public static class SharedAccounts
                 break;
             case SyncEventTypes.GiftCardMoved:
                 await ApplyGiftCardAsync(db, tenantId, eventId, payload.Deserialize<GiftCardMovedV1>(SyncJson.Options)!, where, ct);
+                break;
+            case SyncEventTypes.PointsMoved:
+                await ApplyPointsAsync(db, tenantId, payload.Deserialize<PointsMovedV1>(SyncJson.Options)!, where, ct);
                 break;
         }
     }
@@ -155,6 +161,17 @@ public static class SharedAccounts
             Note = a.Note is { Length: > 300 } note ? note[..300] : a.Note
         });
         customer.Balance += a.Amount;
+    }
+
+    /// <summary>A customer's points (each event is stored once, so applied once). Unknown customers are skipped.</summary>
+    private static async Task ApplyPointsAsync(HeadOfficeDbContext db, Guid tenantId, PointsMovedV1 p, string where, CancellationToken ct)
+    {
+        var customer = await FindCustomerAsync(db, tenantId, p.CustomerId, ct);
+        if (customer is null)
+            return;
+        customer.Points += p.Points;
+        if (p.Kind == "Used" && where != "Website")
+            customer.PointsUsedInStore -= p.Points;   // −500 used = 500 more used in store
     }
 
     private static async Task ApplyGiftCardAsync(HeadOfficeDbContext db, Guid tenantId, Guid eventId, GiftCardMovedV1 g, string where, CancellationToken ct)

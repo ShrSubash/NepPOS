@@ -114,6 +114,9 @@ public sealed record RegisterSettings
     /// <summary>Deli and meat labels with the price in the barcode (Manage → Till options).</summary>
     public Scanning.PriceBarcodeSettings PriceBarcodes { get; init; } = new();
 
+    /// <summary>Loyalty points (Manage → Promotions).</summary>
+    public Loyalty.LoyaltySettings Loyalty { get; init; } = new();
+
     /// <summary>The screen facing the customer (Manage → Till options).</summary>
     public CustomerDisplaySettings CustomerDisplay { get; init; } = new();
 

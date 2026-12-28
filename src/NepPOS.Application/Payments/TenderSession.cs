@@ -131,6 +131,27 @@ public sealed class TenderSession : IPaymentSession
         return take;
     }
 
+    /// <summary>
+    /// Pays part (or all) of what's due with loyalty points: <paramref name="points"/> worth <paramref name="amount"/>
+    /// (see <see cref="Loyalty.LoyaltyRules.Spend"/>). Once per sale.
+    /// </summary>
+    public decimal AddPoints(int points, decimal amount)
+    {
+        EnsureOpen();
+        if (_payments.Any(p => p.TenderType == TenderType.Points))
+            throw new InvalidOperationException("Points are already used on this sale.");
+        if (points <= 0 || amount <= 0)
+            throw new InvalidOperationException("Nothing to pay with points.");
+        if (amount > Remaining)
+            throw new InvalidOperationException("That's more than the amount due.");
+
+        _payments.Add(new SalePayment(TenderType.Points, amount, amount, 0,
+            reference: points.ToString(System.Globalization.CultureInfo.InvariantCulture), tenderName: "Points"));
+        if (Remaining == 0)
+            IsComplete = true;
+        return amount;
+    }
+
     /// <summary>A tender the owner added (Account, Cheque…): exact amount, no change.</summary>
     public void AddOther(string name, decimal amount, string? reference = null)
     {

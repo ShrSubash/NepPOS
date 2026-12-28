@@ -37,6 +37,9 @@ public sealed class Customer
     /// <summary>What they owe now, across all stores: charges less payments and credits (see <see cref="CustomerAccountEntry"/>).</summary>
     public decimal Balance { get; set; }
 
+    /// <summary>Loyalty points to spend (Manage → Loyalty): the sum of their <see cref="LoyaltyMovement"/>s, on every register.</summary>
+    public int LoyaltyPoints { get; set; }
+
     public DateTime CreatedUtc { get; set; }
 
     /// <summary>The newest edit wins when two stores change the same customer.</summary>

@@ -211,6 +211,21 @@ public sealed class OutboxMessage
         return message;
     }
 
+    /// <summary>
+    /// The <c>points.moved</c> event for one change to a customer's loyalty points (shared with every register).
+    /// The movement's id becomes the event's id, so other registers apply it once.
+    /// </summary>
+    public static OutboxMessage PointsMoved(LoyaltyMovement movement, string storeId, string registerId)
+    {
+        ArgumentNullException.ThrowIfNull(movement);
+        var payload = new PointsMovedV1(movement.CustomerId, movement.Points, movement.Kind, movement.SaleId,
+            movement.InvoiceNumber, movement.AtUtc, movement.Note);
+        var message = new OutboxMessage(SyncEventTypes.PointsMoved, PointsMovedV1.Version,
+            storeId, registerId, movement.AtUtc, JsonSerializer.Serialize(payload, SyncJson.Options));
+        movement.Id = message.EventId;
+        return message;
+    }
+
     /// <summary>The <c>account.entry</c> event for one line on a customer's account (shared with every register).</summary>
     public static OutboxMessage AccountEntry(CustomerAccountEntry entry, string storeId, string registerId)
     {

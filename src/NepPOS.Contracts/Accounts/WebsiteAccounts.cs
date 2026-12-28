@@ -52,9 +52,21 @@ public sealed record GiftCardChangeResult(string Code, decimal Amount, decimal B
 
 /// <summary>
 /// One in-store sale (or refund, negative) with a customer on it, so the website can give them points.
-/// <c>ChangeNumber</c> is Head Office's number for the sale; it counts up.
+/// <c>ChangeNumber</c> is Head Office's number for the sale; it counts up. <c>PointsUsed</c>: loyalty points the
+/// customer paid with at the register (negative when a refund gave them back); take them off the website's balance.
 /// </summary>
-public sealed record CustomerPurchase(long ChangeNumber, Guid CustomerId, Guid SaleId, long InvoiceNumber, decimal Total, DateTime AtUtc, Guid StoreId);
+public sealed record CustomerPurchase(long ChangeNumber, Guid CustomerId, Guid SaleId, long InvoiceNumber, decimal Total, DateTime AtUtc, Guid StoreId,
+    int PointsUsed = 0);
+
+/// <summary>
+/// POST /api/v1/customers/{id}/points (website key), when the website gives the points: the customer's balance on
+/// the website, and how many points used in store it has counted so far (the sum of <c>PointsUsed</c> it has read).
+/// Head Office works out what the registers should show; send it whenever the balance changes. Safe to repeat.
+/// </summary>
+public sealed record PointsBalanceRequest(int Balance, int PointsUsedSeen);
+
+/// <summary>The points the registers now show for the customer.</summary>
+public sealed record PointsBalanceResult(Guid CustomerId, int Points);
 
 /// <summary>
 /// Answer to GET /api/v1/customers/purchases?after=N (website key): in-store sales with a customer, after change

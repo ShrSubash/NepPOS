@@ -24,6 +24,9 @@ public sealed class CustomerDisplayState
     public string? ServerName { get; private set; }
     public string? ServerAvatar { get; private set; }
 
+    /// <summary>The customer's loyalty points while they're on the sale (null: no customer, or loyalty is off).</summary>
+    public int? Points { get; private set; }
+
     public event Action? Changed;
 
     /// <summary>The basket as it is now. Ignored while the "thank you" screen is up, until the basket is cleared.</summary>
@@ -62,6 +65,18 @@ public sealed class CustomerDisplayState
             if (first == ServerName && picture == ServerAvatar)
                 return;
             (ServerName, ServerAvatar) = (first, picture);
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The customer's points, shown under the total.</summary>
+    public void ShowPoints(int? points)
+    {
+        lock (_gate)
+        {
+            if (points == Points)
+                return;
+            Points = points;
         }
         Changed?.Invoke();
     }

@@ -49,6 +49,10 @@
                     <div class="cd-total-label">Total</div>
                     <div class="cd-total">@State.Total.ToString("C", Aud)</div>
                     <div class="cd-count">@State.Lines.Sum(l => l.Quantity) item(s)</div>
+                    @if (State.Points is { } points)
+                    {
+                        <div class="cd-points">⭐ @points.ToString("N0") points</div>
+                    }
                 </div>
             </div>
             break;

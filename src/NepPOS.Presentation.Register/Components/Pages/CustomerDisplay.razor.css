@@ -202,3 +202,5 @@
 
 /* With the welcome bar under an ad, keep the badge above it. */
 .cd-ad-bar { padding-right: 18vw; }
+
+.cd-points { margin-top: .6rem; font-size: 1.4rem; font-weight: 600; color: #b8860b; }

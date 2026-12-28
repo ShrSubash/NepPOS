@@ -428,6 +428,15 @@ public sealed class SharedCustomer
     public int TermsDays { get; set; }
     public bool IsActive { get; set; } = true;
     public decimal Balance { get; set; }
+
+    /// <summary>Loyalty points: the sum of every <c>points.moved</c> for them, from registers and the website.</summary>
+    public int Points { get; set; }
+
+    /// <summary>
+    /// Points used to pay at the registers (less any given back), so the website's balance can be squared with
+    /// spending it hasn't heard about yet.
+    /// </summary>
+    public int PointsUsedInStore { get; set; }
     public DateTime CreatedUtc { get; set; }
     public DateTime UpdatedUtc { get; set; }
 }

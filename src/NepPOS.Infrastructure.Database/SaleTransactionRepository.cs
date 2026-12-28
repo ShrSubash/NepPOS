@@ -16,9 +16,13 @@ public sealed class SaleTransactionRepository : ISaleTransactionRepository
 {
     private readonly NepPosDbContext _dbContext;
 
-    public SaleTransactionRepository(NepPosDbContext dbContext)
+    private readonly NepPOS.Application.Hardware.IRegisterSettingsStore? _settings;
+
+    /// <param name="settings">For loyalty points (Manage → Promotions); without it no points are earned.</param>
+    public SaleTransactionRepository(NepPosDbContext dbContext, NepPOS.Application.Hardware.IRegisterSettingsStore? settings = null)
     {
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        _settings = settings;
     }
 
     public async Task AddAsync(SaleTransaction saleTransaction, CancellationToken cancellationToken = default)
@@ -41,6 +45,8 @@ public sealed class SaleTransactionRepository : ISaleTransactionRepository
             await TakeStockAsync(saleTransaction, cancellationToken);
             await new GiftCardLedger(_dbContext).ApplyAsync(saleTransaction, cancellationToken);
             await new AccountLedger(_dbContext).ApplyAsync(saleTransaction, cancellationToken);
+            await new LoyaltyLedger(_dbContext, _settings?.Load().Loyalty ?? new NepPOS.Application.Loyalty.LoyaltySettings())
+                .ApplyAsync(saleTransaction, cancellationToken);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
