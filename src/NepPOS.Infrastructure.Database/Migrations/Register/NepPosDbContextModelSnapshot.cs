@@ -231,6 +231,9 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("LoyaltyPoints")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -243,6 +246,9 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                     b.Property<string>("Phone")
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("SmsOffers")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("TermsDays")
                         .HasColumnType("INTEGER");
@@ -482,6 +488,47 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                         .IsUnique();
 
                     b.ToTable("JournalEntries");
+                });
+
+            modelBuilder.Entity("NepPOS.Domain.Entities.LoyaltyMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("InvoiceNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Where")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "AtUtc");
+
+                    b.ToTable("LoyaltyMovements");
                 });
 
             modelBuilder.Entity("NepPOS.Domain.Entities.Product", b =>

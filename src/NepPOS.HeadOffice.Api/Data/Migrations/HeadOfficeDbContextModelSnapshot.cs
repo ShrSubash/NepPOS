@@ -453,6 +453,12 @@ namespace NepPOS.HeadOffice.Api.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Points")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PointsUsedInStore")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("TermsDays")
                         .HasColumnType("INTEGER");
 
