@@ -56,6 +56,12 @@ public sealed class CustomerService : ICustomerService
         return _db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Code == normalised, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Customer>> SmsOfferListAsync(CancellationToken cancellationToken = default) =>
+        await _db.Customers.AsNoTracking()
+            .Where(c => c.IsActive && c.SmsOffers && c.Phone != null && c.Phone != "")
+            .OrderBy(c => c.Name)
+            .ToListAsync(cancellationToken);
+
     public async Task<Customer> SaveAsync(CustomerInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -96,6 +102,8 @@ public sealed class CustomerService : ICustomerService
         customer.CreditLimit = Math.Round(input.CreditLimit, 2);
         customer.TermsDays = input.TermsDays;
         customer.IsActive = input.IsActive;
+        if (input.SmsOffers is { } sms)
+            customer.SmsOffers = sms;
         customer.UpdatedUtc = now;
 
         _db.OutboxMessages.Add(OutboxMessage.CustomerChanged(customer, _terminal.StoreId, _terminal.RegisterId));

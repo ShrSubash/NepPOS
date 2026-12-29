@@ -1,0 +1,193 @@
+@page "/manage/sms"
+@layout ManageLayout
+@using NepPOS.Application.Customers
+@using NepPOS.Application.Journal
+@using NepPOS.Application.Sms
+@using NepPOS.Domain.Enums
+@using NepPOS.Presentation.Register.Services
+@inject ISmsSettingsStore SmsStore
+@inject ISmsSender Sms
+@inject ICustomerService Customers
+@inject NepPOS.Application.Hardware.IRegisterSettingsStore RegisterSettings
+@inject IJournal Journal
+@inject CurrentUserSession Session
+@inject NavigationManager Nav
+
+@* Offers by text to customers who said yes (ticked on the customer). The shop's own ClickSend or Sparrow account. *@
+@if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager)
+{
+    <div class="settings-denied">
+        <p>Manager access required.</p>
+        <button @onclick='() => Nav.NavigateTo("/register")'>Back to Register</button>
+    </div>
+}
+else
+{
+    <div class="settings-shell">
+        <div class="settings-topbar">
+            <span class="brand-text">SMS offers</span>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Message))
+        {
+            <div class="msg @(IsError ? "error" : "")">@Message</div>
+        }
+
+        <div class="settings-body">
+            <section class="card">
+                <h2>Send an offer</h2>
+                <p class="field-note">
+                    Goes to the @Recipients.Count customer(s) who said yes to offers by text (tick it on the customer, at the till or in Manage → Customers).
+                    @(Account.Provider == SmsProvider.ClickSend ? "Your shop's name goes first and \"Reply STOP to opt out\" at the end, as Australian law asks. When someone asks to stop, untick them." : "Your shop's name goes first.")
+                </p>
+                <label>Message
+                    <textarea rows="4" maxlength="600" @bind="Text" @bind:event="oninput" placeholder="Fresh momo this Saturday: 20% off all frozen momo!"></textarea>
+                </label>
+                @if (!string.IsNullOrWhiteSpace(Text))
+                {
+                    var preview = SmsText.Compose(Text, BusinessName, Account.Provider);
+                    var parts = SmsText.Parts(preview);
+                    <p class="sms-preview">“@preview”</p>
+                    <p class="field-note">@preview.Length characters = @parts SMS part(s) each, @(parts * Recipients.Count) in all.</p>
+                }
+                <div class="test-row">
+                    <input class="sms-test" @bind="TestNumber" inputmode="tel" placeholder="Your mobile, for a test" />
+                    <button class="chip" disabled="@(Busy || !Account.IsReady)" @onclick="SendTestAsync">Send me a test</button>
+                </div>
+                @if (Confirming)
+                {
+                    <p class="neg">Send this to @Recipients.Count customers? It can't be called back.</p>
+                    <div class="test-row">
+                        <button class="save-btn" disabled="@Busy" @onclick="SendAllAsync">Yes, send it</button>
+                        <button class="chip" @onclick="() => Confirming = false">Not yet</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="test-row">
+                        <button class="save-btn" disabled="@(Busy || !Account.IsReady || Recipients.Count == 0 || string.IsNullOrWhiteSpace(Text))"
+                                @onclick="() => Confirming = true">Send to @Recipients.Count customers</button>
+                    </div>
+                }
+                @if (Skipped > 0)
+                {
+                    <p class="field-note">@Skipped more said yes but their phone isn't a mobile number NepPOS can text.</p>
+                }
+            </section>
+
+            <section class="card">
+                <h2>SMS account</h2>
+                <p class="field-note">Open an account with the SMS company and buy credit there. Australia: ClickSend (clicksend.com → API Credentials). Nepal: Sparrow SMS (sparrowsms.com: a token and an approved sender name). The key is kept encrypted on this PC.</p>
+                <div class="pt-row">
+                    <button class="chip @(Form.Provider == SmsProvider.ClickSend ? "on" : "")" @onclick="() => Form.Provider = SmsProvider.ClickSend">ClickSend (Australia)</button>
+                    <button class="chip @(Form.Provider == SmsProvider.Sparrow ? "on" : "")" @onclick="() => Form.Provider = SmsProvider.Sparrow">Sparrow SMS (Nepal)</button>
+                </div>
+                @if (Form.Provider == SmsProvider.ClickSend)
+                {
+                    <label>Username<input @bind="Form.Username" autocomplete="off" /></label>
+                    <label>API key<input type="password" @bind="Form.ApiKey" autocomplete="off" placeholder="@(Account.ApiKey.Length > 0 ? "saved (type to change)" : "")" /></label>
+                    <label>From (leave empty so customers can reply STOP)<input @bind="Form.From" autocomplete="off" /></label>
+                }
+                else if (Form.Provider == SmsProvider.Sparrow)
+                {
+                    <label>Token<input type="password" @bind="Form.ApiKey" autocomplete="off" placeholder="@(Account.ApiKey.Length > 0 ? "saved (type to change)" : "")" /></label>
+                    <label>Sender identity (approved by Sparrow)<input @bind="Form.From" autocomplete="off" /></label>
+                }
+                <label>Numbers without a country code are in
+                    <select @bind="Form.DialCode">
+                        <option value="61">Australia (+61)</option>
+                        <option value="977">Nepal (+977)</option>
+                    </select>
+                </label>
+                <div class="test-row"><button class="chip" @onclick="SaveAccount">Save</button></div>
+            </section>
+        </div>
+    </div>
+}
+
+@code {
+    private sealed class AccountForm
+    {
+        public SmsProvider Provider { get; set; }
+        public string Username { get; set; } = "";
+        public string ApiKey { get; set; } = "";
+        public string From { get; set; } = "";
+        public string DialCode { get; set; } = "61";
+    }
+
+    private SmsSettings Account = new();
+    private AccountForm Form = new();
+    private List<string> Recipients = new();
+    private int Skipped;
+    private string BusinessName = "";
+    private string Text = "";
+    private string TestNumber = "";
+    private bool Confirming;
+    private bool Busy;
+    private string? Message;
+    private bool IsError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Account = SmsStore.Load();
+        Form = new AccountForm { Provider = Account.Provider, Username = Account.Username, From = Account.From, DialCode = Account.DialCode };
+        BusinessName = RegisterSettings.Load().Store.BusinessName;
+        await LoadRecipientsAsync();
+    }
+
+    private async Task LoadRecipientsAsync()
+    {
+        var yes = await Customers.SmsOfferListAsync();
+        Recipients = yes.Select(c => SmsText.Mobile(c.Phone, Account.DialCode)).OfType<string>().Distinct().ToList();
+        Skipped = yes.Count - Recipients.Count;
+    }
+
+    private async Task SaveAccount()
+    {
+        Account = Account with
+        {
+            Provider = Form.Provider,
+            Username = Form.Username.Trim(),
+            ApiKey = string.IsNullOrWhiteSpace(Form.ApiKey) ? Account.ApiKey : Form.ApiKey.Trim(),
+            From = Form.From.Trim(),
+            DialCode = Form.DialCode
+        };
+        SmsStore.Save(Account);
+        Form.ApiKey = "";
+        await LoadRecipientsAsync();
+        (Message, IsError) = (Account.IsReady ? "SMS account saved. Send yourself a test." : "Saved, but it isn't complete yet.", !Account.IsReady);
+    }
+
+    private async Task SendTestAsync()
+    {
+        var number = SmsText.Mobile(TestNumber, Account.DialCode);
+        if (number is null) { (Message, IsError) = ("Type a mobile number for the test.", true); return; }
+        if (string.IsNullOrWhiteSpace(Text)) { (Message, IsError) = ("Write the message first.", true); return; }
+        Busy = true;
+        try
+        {
+            var result = await Sms.SendAsync(Account, new[] { number }, SmsText.Compose(Text, BusinessName, Account.Provider));
+            (Message, IsError) = result.Sent == 1 ? ($"Test sent to {number}.", false) : (result.Problem ?? "The test didn't send.", true);
+        }
+        finally { Busy = false; }
+    }
+
+    private async Task SendAllAsync()
+    {
+        Busy = true;
+        Confirming = false;
+        try
+        {
+            var text = SmsText.Compose(Text, BusinessName, Account.Provider);
+            var result = await Sms.SendAsync(Account, Recipients, text);
+            await Journal.WriteAsync(JournalEventType.SmsSent,
+                $"SMS offer to {result.Sent} customer(s){(result.Failed > 0 ? $", {result.Failed} not sent" : "")} by {Session.Employee?.FullName}: {text}");
+            (Message, IsError) = result.Failed == 0
+                ? ($"Sent to {result.Sent} customers.", false)
+                : ($"Sent to {result.Sent}; {result.Failed} not sent. {result.Problem}", true);
+            if (result.Failed == 0)
+                Text = "";
+        }
+        finally { Busy = false; }
+    }
+}

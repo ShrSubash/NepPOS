@@ -74,6 +74,16 @@ else
                 <label class="check"><input type="checkbox" @bind="VoidNeedsManager" /> Voiding a whole sale needs a manager</label>
                 <label class="check"><input type="checkbox" @bind="NoSaleNeedsManager" /> No sale (opening the drawer) needs a manager</label>
                 <div class="test-row"><button class="chip" @onclick="SaveDiscountSettings">Save</button></div>
+
+                <h3>Loyalty points</h3>
+                <p class="field-note">Customers on a sale earn points and can pay with them (POINTS on the payment screen). Their points are the same on every register. Set the same numbers on each register, and on the website (Admin → Loyalty settings) if the shop has one. Bonus points for a product: Manage → PLU, "Loyalty Points (per unit)".</p>
+                <label class="check"><input type="checkbox" @bind="LoyaltyOn" /> Loyalty points are on</label>
+                <label>Points for each $1 spent <input type="number" min="0" max="100" step="1" @bind="PointsPerDollar" /></label>
+                <label>One point is worth ($) <input type="number" min="0.001" max="1" step="0.001" @bind="PointValue" /></label>
+                <label>Fewest points to pay with <input type="number" min="1" step="50" @bind="MinimumPoints" /></label>
+                <label class="check"><input type="checkbox" @bind="WebsiteGivesPoints" /> The shop's website gives the points (it already counts shopping in store)</label>
+                <p class="field-note">@(PointValue > 0 ? $"{PointsPerDollar} point(s) per $1, worth {PointValue:C3} each: a $100 shop earns {PointsPerDollar * 100:N0} points = {PointsPerDollar * 100 * PointValue:C} back." : "")</p>
+                <div class="test-row"><button class="chip" @onclick="SaveLoyalty">Save</button></div>
             </section>
 
             @if (Edit is not null)
@@ -179,6 +189,11 @@ else
     private bool CashierPrice;
     private bool VoidNeedsManager = true;
     private bool NoSaleNeedsManager = true;
+    private bool LoyaltyOn;
+    private int PointsPerDollar = 1;
+    private decimal PointValue = 0.01m;
+    private int MinimumPoints = 500;
+    private bool WebsiteGivesPoints;
     private string? Message;
     private bool IsError;
 
@@ -190,6 +205,9 @@ else
         var discounts = SettingsStore.Load().Discounts;
         (CashierMax, CashierPrice, VoidNeedsManager, NoSaleNeedsManager) =
             (discounts.CashierMaxPercent, discounts.CashierCanChangePrice, discounts.VoidNeedsManager, discounts.NoSaleNeedsManager);
+        var loyalty = SettingsStore.Load().Loyalty;
+        (LoyaltyOn, PointsPerDollar, PointValue, MinimumPoints, WebsiteGivesPoints) =
+            (loyalty.Enabled, loyalty.PointsPerDollar, loyalty.PointValue, loyalty.MinimumToUse, loyalty.WebsiteGivesPoints);
     }
 
     private void NewPromotion()
@@ -268,6 +286,24 @@ else
             }
         });
         (Message, IsError) = ($"Saved. Cashiers can take off up to {Math.Clamp(CashierMax, 0, 100):0.#}%.", false);
+    }
+
+    private void SaveLoyalty()
+    {
+        if (PointValue <= 0 || PointValue > 1) { (Message, IsError) = ("A point must be worth more than $0 and at most $1.", true); return; }
+        var settings = SettingsStore.Load();
+        SettingsStore.Save(settings with
+        {
+            Loyalty = new NepPOS.Application.Loyalty.LoyaltySettings
+            {
+                Enabled = LoyaltyOn,
+                PointsPerDollar = Math.Clamp(PointsPerDollar, 0, 100),
+                PointValue = PointValue,
+                MinimumToUse = Math.Max(1, MinimumPoints),
+                WebsiteGivesPoints = WebsiteGivesPoints
+            }
+        });
+        (Message, IsError) = (LoyaltyOn ? "Loyalty points saved. Set the same on the shop's other registers." : "Loyalty points are off.", false);
     }
 
     private static string KindLabel(PromotionKind kind) => kind switch

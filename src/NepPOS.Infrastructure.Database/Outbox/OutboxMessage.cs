@@ -190,7 +190,7 @@ public sealed class OutboxMessage
         ArgumentNullException.ThrowIfNull(customer);
         var payload = new CustomerChangedV1(customer.Id, customer.Code, customer.Name, customer.Phone, customer.Email,
             customer.Company, customer.Abn, customer.Address, customer.Notes, customer.IsAccount, customer.CreditLimit,
-            customer.TermsDays, customer.IsActive, customer.CreatedUtc, customer.UpdatedUtc);
+            customer.TermsDays, customer.IsActive, customer.CreatedUtc, customer.UpdatedUtc, customer.SmsOffers);
         return new OutboxMessage(SyncEventTypes.CustomerChanged, CustomerChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }
@@ -208,6 +208,21 @@ public sealed class OutboxMessage
         var message = new OutboxMessage(SyncEventTypes.GiftCardMoved, GiftCardMovedV1.Version,
             storeId, registerId, movement.AtUtc, JsonSerializer.Serialize(payload, SyncJson.Options));
         movement.EventId = message.EventId;
+        return message;
+    }
+
+    /// <summary>
+    /// The <c>points.moved</c> event for one change to a customer's loyalty points (shared with every register).
+    /// The movement's id becomes the event's id, so other registers apply it once.
+    /// </summary>
+    public static OutboxMessage PointsMoved(LoyaltyMovement movement, string storeId, string registerId)
+    {
+        ArgumentNullException.ThrowIfNull(movement);
+        var payload = new PointsMovedV1(movement.CustomerId, movement.Points, movement.Kind, movement.SaleId,
+            movement.InvoiceNumber, movement.AtUtc, movement.Note);
+        var message = new OutboxMessage(SyncEventTypes.PointsMoved, PointsMovedV1.Version,
+            storeId, registerId, movement.AtUtc, JsonSerializer.Serialize(payload, SyncJson.Options));
+        movement.Id = message.EventId;
         return message;
     }
 

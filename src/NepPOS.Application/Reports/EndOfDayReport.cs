@@ -101,6 +101,7 @@ public sealed record TenderTotal(TenderType Tender, int Count, decimal Amount, s
         TenderType.GiftCard => "Gift cards",
         TenderType.StoreCredit => "Store credit",
         TenderType.Account => "On account",
+        TenderType.Points => "Loyalty points",
         TenderType.Other => "Other",
         _ => Tender.ToString()
     };

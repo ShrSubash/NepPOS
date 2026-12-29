@@ -28,11 +28,15 @@ public sealed class WebOrderService : IWebOrderService
     // queue it twice. Per sale, not a flag: this service lives as long as the till is open and completes many orders.
     private Guid? _completionQueuedFor;
 
-    public WebOrderService(NepPosDbContext db, RegisterTerminal terminal, IJournal? journal = null)
+    private readonly NepPOS.Application.Hardware.IRegisterSettingsStore? _settings;
+
+    public WebOrderService(NepPosDbContext db, RegisterTerminal terminal, IJournal? journal = null,
+        NepPOS.Application.Hardware.IRegisterSettingsStore? settings = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _terminal = terminal ?? throw new ArgumentNullException(nameof(terminal));
         _journal = journal;
+        _settings = settings;
     }
 
     public async Task<IReadOnlyList<WebOrder>> ListAsync(bool includeClosed = false, CancellationToken cancellationToken = default)
@@ -140,7 +144,7 @@ public sealed class WebOrderService : IWebOrderService
         if (tender.TransactionId != sale.Id)
             throw new InvalidOperationException("These payments belong to a different sale.");
 
-        var repository = new SaleTransactionRepository(_db);
+        var repository = new SaleTransactionRepository(_db, _settings);
         if (sale.Status == SaleTransactionStatus.InProgress)
         {
             if (sale.Payments.Count == 0)

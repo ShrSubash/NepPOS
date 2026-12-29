@@ -196,6 +196,10 @@
                             {
                                 <small>owes @onSale.Balance.ToString("C")</small>
                             }
+                            @if (Settings.Loyalty.Enabled)
+                            {
+                                <small>⭐ @onSale.LoyaltyPoints.ToString("N0") pts</small>
+                            }
                         </button>
                         <button class="chip-x" aria-label="Take the customer off" @onclick="RemoveCustomer" disabled="@Paying">✕</button>
                     </span>
@@ -770,6 +774,7 @@
             var lines = CartLines.Select(l => new DisplayLine(l.Name, l.Quantity, l.Total)).ToList();
             Display.ShowBasket(lines, GrandTotal, DiscountTotal);
             Display.ServedBy(Session.Employee?.FullName, Session.Employee?.Avatar);
+            Display.ShowPoints(Settings.Loyalty.Enabled && SaleCustomer is { } shopper ? shopper.LoyaltyPoints : null);
         }
         catch (Exception)
         {

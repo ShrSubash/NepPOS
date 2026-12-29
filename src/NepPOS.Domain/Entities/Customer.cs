@@ -34,8 +34,14 @@ public sealed class Customer
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>They said yes to offers by text (Manage → SMS offers sends only to these).</summary>
+    public bool SmsOffers { get; set; }
+
     /// <summary>What they owe now, across all stores: charges less payments and credits (see <see cref="CustomerAccountEntry"/>).</summary>
     public decimal Balance { get; set; }
+
+    /// <summary>Loyalty points to spend (Manage → Loyalty): the sum of their <see cref="LoyaltyMovement"/>s, on every register.</summary>
+    public int LoyaltyPoints { get; set; }
 
     public DateTime CreatedUtc { get; set; }
 

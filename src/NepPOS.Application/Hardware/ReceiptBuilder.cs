@@ -399,6 +399,60 @@ public static class ReceiptBuilder
     }
 
     /// <summary>
+    /// A web order's pick list for the receipt printer: items grouped by department (so the aisles are walked once),
+    /// each with how many and a box to tick, the customer's note, and the order number as a barcode.
+    /// <paramref name="departments"/> maps a product's sync id to its department; anything not found goes under "Other".
+    /// </summary>
+    public static ReceiptDocument BuildPickList(Domain.Entities.WebOrder order, IReadOnlyDictionary<Guid, string> departments,
+        StoreProfile store, int lineWidth)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(departments);
+        ArgumentNullException.ThrowIfNull(store);
+        if (lineWidth < 24)
+            throw new ArgumentOutOfRangeException(nameof(lineWidth), "Receipts need at least 24 characters per line.");
+
+        var lines = new List<ReceiptLine>();
+        var separator = new ReceiptLine(new string('-', lineWidth));
+        if (!string.IsNullOrWhiteSpace(store.BusinessName))
+            lines.Add(new ReceiptLine(store.BusinessName.Trim(), ReceiptAlign.Center, Bold: true));
+        lines.Add(new ReceiptLine("PICK LIST", ReceiptAlign.Center, Bold: true, Large: true));
+        lines.Add(new ReceiptLine(""));
+        lines.Add(TwoColumn($"Order #{order.Reference}", order.Fulfilment == "Delivery" ? "DELIVERY" : "PICKUP", lineWidth, bold: true));
+        foreach (var part in Wrap(order.CustomerName, lineWidth))
+            lines.Add(new ReceiptLine(part));
+        if (order.WantedUtc is { } wanted)
+            lines.Add(new ReceiptLine("Wanted " + wanted.ToLocalTime().ToString("ddd d MMM h:mm tt", Au)));
+        if (!string.IsNullOrWhiteSpace(order.Note))
+            foreach (var part in Wrap("Note: " + order.Note.Trim(), lineWidth))
+                lines.Add(new ReceiptLine(part, Bold: true));
+
+        var groups = order.Lines
+            .OrderBy(l => l.LineNumber)
+            .GroupBy(l => l.ProductSyncId is { } id && departments.TryGetValue(id, out var d) && !string.IsNullOrWhiteSpace(d) ? d.Trim() : "Other")
+            .OrderBy(g => g.Key == "Other" ? 1 : 0).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groups)
+        {
+            lines.Add(separator);
+            lines.Add(new ReceiptLine(group.Key.ToUpperInvariant(), Bold: true));
+            foreach (var line in group)
+            {
+                var first = true;
+                foreach (var part in Wrap(line.Name, lineWidth - 9))
+                {
+                    lines.Add(new ReceiptLine(first ? $"[ ] {line.Quantity,3}  {part}" : $"         {part}"));
+                    first = false;
+                }
+            }
+        }
+        lines.Add(separator);
+        lines.Add(new ReceiptLine($"{order.Lines.Sum(l => l.Quantity)} items on {order.Lines.Count} lines"));
+        lines.Add(new ReceiptLine(""));
+        lines.Add(new ReceiptLine("Packed by " + new string('_', Math.Max(10, lineWidth - 10))));
+        return new ReceiptDocument(lineWidth, lines);
+    }
+
+    /// <summary>
     /// A customer's account statement for the receipt printer: the latest lines with a running balance, how much is
     /// overdue, and the amount due, with their customer code as a barcode.
     /// </summary>

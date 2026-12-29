@@ -24,6 +24,9 @@ public static class SyncEventTypes
     /// <summary>A gift card or store credit balance changed. Payload: <see cref="GiftCardMovedV1"/>. Shared with every register.</summary>
     public const string GiftCardMoved = "giftcard.moved";
 
+    /// <summary>A customer's loyalty points changed. Payload: <see cref="PointsMovedV1"/>. Shared with every register.</summary>
+    public const string PointsMoved = "points.moved";
+
     /// <summary>A line on a customer's account (charge, payment, credit). Payload: <see cref="AccountEntryV1"/>. Shared with every register.</summary>
     public const string AccountEntry = "account.entry";
 
@@ -53,7 +56,7 @@ public static class SyncEventTypes
     public static readonly IReadOnlyList<string> Shared = new[]
     {
         CustomerChanged, GiftCardMoved, AccountEntry, OrderStatus, TransferSent, TransferReceived,
-        ProductChanged, StockChanged, StaffChanged
+        ProductChanged, StockChanged, StaffChanged, PointsMoved
     };
 
     /// <summary>Shared events a register applies only when they come from its own store (each store has its own products, stock and staff).</summary>
@@ -273,7 +276,8 @@ public sealed record CustomerChangedV1(
     int TermsDays,
     bool IsActive,
     DateTime CreatedUtc,
-    DateTime UpdatedUtc)
+    DateTime UpdatedUtc,
+    bool? SmsOffers = null)
 {
     public const int Version = 1;
 }
@@ -291,6 +295,23 @@ public sealed record GiftCardMovedV1(
     DateTime AtUtc,
     string Note,
     bool Cancelled = false)
+{
+    public const int Version = 1;
+}
+
+/// <summary>
+/// Version 1 of <c>points.moved</c>: one change to a customer's loyalty points (positive = added).
+/// <c>Kind</c> is "Earned" (a sale or refund), "Used" (paid with points, or given back) or "Website" (the website's
+/// balance, when the website gives the points).
+/// </summary>
+public sealed record PointsMovedV1(
+    Guid CustomerId,
+    int Points,
+    string Kind,
+    Guid? SaleId,
+    long? InvoiceNumber,
+    DateTime AtUtc,
+    string Note)
 {
     public const int Version = 1;
 }

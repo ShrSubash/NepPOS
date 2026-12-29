@@ -19,5 +19,11 @@ public enum TenderType
     Other = 5,
 
     /// <summary>Charged to a customer's account (they pay later). <see cref="Entities.SalePayment.Reference"/> holds the customer code.</summary>
-    Account = 6
+    Account = 6,
+
+    /// <summary>
+    /// Loyalty points spent as money (Manage → Loyalty). <see cref="Entities.SalePayment.Reference"/> holds how many
+    /// points, <see cref="Entities.SalePayment.Amount"/> what they were worth.
+    /// </summary>
+    Points = 7
 }

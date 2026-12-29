@@ -68,6 +68,7 @@ public sealed class SharedDataStore : ISharedDataStore
                     SyncEventTypes.CustomerChanged => await ApplyCustomerAsync(Read<CustomerChangedV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.AccountEntry => await ApplyAccountEntryAsync(Read<AccountEntryV1>(e), where, cancellationToken) ? 1 : 0,
                     SyncEventTypes.GiftCardMoved => await ApplyGiftCardAsync(e.EventId, Read<GiftCardMovedV1>(e), where, cancellationToken) ? 1 : 0,
+                    SyncEventTypes.PointsMoved => await ApplyPointsAsync(e.EventId, Read<PointsMovedV1>(e), where, cancellationToken) ? 1 : 0,
                     SyncEventTypes.OrderPlaced => await ApplyOrderPlacedAsync(Read<WebOrderPlacedV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.OrderStatus => await ApplyOrderStatusAsync(Read<WebOrderStatusV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.TransferSent => await ApplyTransferSentAsync(Read<TransferSentV1>(e), cancellationToken) ? 1 : 0,
@@ -346,7 +347,38 @@ public sealed class SharedDataStore : ISharedDataStore
         customer.CreditLimit = c.CreditLimit;
         customer.TermsDays = c.TermsDays;
         customer.IsActive = c.IsActive;
+        if (c.SmsOffers is { } sms)
+            customer.SmsOffers = sms;   // null: a website sign-up or an older register, which doesn't say
         customer.UpdatedUtc = updated;
+        return true;
+    }
+
+    /// <summary>
+    /// A change to a customer's points from another register or the website. Applied once (by the event's id); a
+    /// customer this register doesn't know yet is skipped, as their points arrive again with the next change.
+    /// </summary>
+    private async Task<bool> ApplyPointsAsync(Guid eventId, PointsMovedV1 p, string where, CancellationToken cancellationToken)
+    {
+        if (_db.LoyaltyMovements.Local.Any(m => m.Id == eventId) ||
+            await _db.LoyaltyMovements.AnyAsync(m => m.Id == eventId, cancellationToken))
+            return false;
+        var customer = await FindCustomerAsync(p.CustomerId, cancellationToken);
+        if (customer is null)
+            return false;
+
+        _db.LoyaltyMovements.Add(new LoyaltyMovement
+        {
+            Id = eventId,
+            CustomerId = p.CustomerId,
+            Points = p.Points,
+            Kind = p.Kind.Length > 20 ? p.Kind[..20] : p.Kind,
+            SaleId = p.SaleId,
+            InvoiceNumber = p.InvoiceNumber,
+            AtUtc = DateTime.SpecifyKind(p.AtUtc, DateTimeKind.Utc),
+            Note = p.Note.Length > 200 ? p.Note[..200] : p.Note,
+            Where = where.Length > 100 ? where[..100] : where
+        });
+        customer.LoyaltyPoints += p.Points;
         return true;
     }
 

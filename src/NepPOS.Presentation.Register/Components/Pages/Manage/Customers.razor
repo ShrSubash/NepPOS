@@ -78,6 +78,7 @@ else
                         <label>Address<input @bind="Edit.Address" /></label>
                     </div>
                     <label>Notes<input @bind="Edit.Notes" /></label>
+                    <label class="check"><input type="checkbox" @bind="Edit.SmsOffers" /> OK to send them offers by SMS (they said yes)</label>
 
                     <h3>Account</h3>
                     <label class="check"><input type="checkbox" @bind="Edit.IsAccount" /> Can buy on account (pay later)</label>
@@ -176,6 +177,7 @@ else
         public decimal CreditLimit { get; set; } = 500m;
         public int TermsDays { get; set; } = 30;
         public bool IsActive { get; set; } = true;
+        public bool SmsOffers { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -201,7 +203,7 @@ else
         {
             Id = c.Id, Code = c.Code, Name = c.Name, Phone = c.Phone, Email = c.Email, Company = c.Company, Abn = c.Abn,
             Address = c.Address, Notes = c.Notes, IsAccount = c.IsAccount, CreditLimit = c.CreditLimit,
-            TermsDays = c.TermsDays, IsActive = c.IsActive
+            TermsDays = c.TermsDays, IsActive = c.IsActive, SmsOffers = c.SmsOffers
         };
         (Adjusting, AdjustAmount, AdjustReason) = (false, 0, "");
     }
@@ -213,7 +215,7 @@ else
         try
         {
             var saved = await CustomerService.SaveAsync(new CustomerInput(Edit.Id, Edit.Name, Edit.Phone, Edit.Email, Edit.Company,
-                Edit.Abn, Edit.Address, Edit.Notes, Edit.IsAccount, Edit.CreditLimit, Edit.TermsDays, Edit.IsActive));
+                Edit.Abn, Edit.Address, Edit.Notes, Edit.IsAccount, Edit.CreditLimit, Edit.TermsDays, Edit.IsActive, Edit.SmsOffers));
             await Journal.WriteAsync(JournalEventType.SettingsChanged,
                 $"Customer {saved.Name} ({saved.Code}) {(Edit.Id is null ? "added" : "updated")} by {Session.Employee?.FullName}");
             (Message, IsError) = ($"{saved.Name} saved.", false);
