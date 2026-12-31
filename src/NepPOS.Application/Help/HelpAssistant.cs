@@ -57,6 +57,7 @@ public static class HelpAssistant
     {
         "hospitality" => EditionRules.HasHospitality(edition),
         "notlite" => edition != Edition.Lite,
+        "retail" => edition == Edition.Retail,
         _ => true
     };
 

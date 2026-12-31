@@ -73,7 +73,7 @@
     ],
     "note": "**⚙ Manage → Debtors** shows who owes you and how overdue.", "href": "manage/debtors" },
 
-  { "id": "trade-prices", "title": "Trade (wholesale) prices", "who": "manager", "edition": "notlite",
+  { "id": "trade-prices", "title": "Trade (wholesale) prices", "who": "manager", "edition": "retail",
     "keywords": ["trade price", "wholesale", "business price", "second price", "price level", "trade customer"],
     "steps": [
       "**⚙ Manage → Products & PLUs**, open a product and type its **Trade price**. Save.",
@@ -232,7 +232,7 @@
     ],
     "href": "manage/plu" },
 
-  { "id": "layby", "title": "Start a lay-by", "who": "cashier", "edition": "notlite",
+  { "id": "layby", "title": "Start a lay-by", "who": "cashier", "edition": "retail",
     "keywords": ["layby", "lay-by", "lay by", "deposit", "pay over time", "put aside", "keep aside"],
     "steps": [
       "Put the items on the sale and add the customer.",
@@ -241,7 +241,7 @@
       "Keep the items aside: stock comes off when they're collected."
     ] },
 
-  { "id": "layby-pay", "title": "Take a lay-by payment, collect or cancel", "who": "cashier", "edition": "notlite",
+  { "id": "layby-pay", "title": "Take a lay-by payment, collect or cancel", "who": "cashier", "edition": "retail",
     "keywords": ["layby payment", "pay layby", "collect layby", "cancel layby", "lb-"],
     "steps": [
       "Tap **🧾 Lay-by** and find it by LB- number, name or phone.",
