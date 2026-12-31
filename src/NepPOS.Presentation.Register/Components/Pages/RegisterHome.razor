@@ -316,7 +316,7 @@
                         <button class="fn-btn fn-secondary" @onclick="OpenTablesAsync" disabled="@Paying">🍽 Tables</button>
                         @if (CurrentTable is not null)
                         {
-                            <button class="fn-btn fn-secondary" @onclick="SendTableAsync" disabled="@(Paying || CartLines.Count == 0)">🔔 Send</button>
+                            <button class="fn-btn fn-secondary" @onclick="SendTableAsync" disabled="@(Paying || CartLines.Count == 0)">🔔 Send to kitchen</button>
                         }
                         @if (Settings.Hospitality.Tips)
                         {
@@ -325,7 +325,7 @@
                         <button class="fn-btn fn-secondary" @onclick="() => AmountFor = true" disabled="@(Paying || GrandTotal <= 0)">÷ Split</button>
                         @if (Settings.Hospitality.OrderNumbers)
                         {
-                            <button class="fn-btn fn-secondary" @onclick="() => ShowCall = true" disabled="@Paying">📣 Call</button>
+                            <button class="fn-btn fn-secondary" @onclick="() => ShowCall = true" disabled="@Paying">📣 Order ready</button>
                         }
                     }
                     @if (EditionRules.HasLayby(Settings.Edition))
@@ -407,7 +407,8 @@
     @if (ShowTables)
     {
         <TablesDialog Tables="HospitalityRules.TableNames(Settings.Hospitality)" Open="OpenTables" Current="@CurrentTable"
-                      OnPick="PickTableAsync" OnClose="() => ShowTables = false" />
+                      CanKeepOpen="@(CurrentTable is not null && CartLines.Count > 0)"
+                      OnPick="PickTableAsync" OnKeepOpen="KeepTableOpenAsync" OnClose="() => ShowTables = false" />
     }
 
     @if (AmountFor is { } split)
@@ -1111,9 +1112,7 @@
 
     private async Task OpenTablesAsync()
     {
-        // A table order on the screen is kept open on its table first, so any table can be picked.
-        if (!await SaveTableAsync())
-            return;
+        // Just looking: the order on the screen stays there until another table is picked (or Keep open is tapped).
         Held = await HeldSales.ListAsync();
         HeldCount = Held.Count;
         OpenTables = Held
@@ -1128,28 +1127,29 @@
     private async Task PickTableAsync(string table)
     {
         ShowTables = false;
+        if (string.Equals(CurrentTable, table, StringComparison.OrdinalIgnoreCase))
+        {
+            ScanNote = $"{HospitalityRules.TableLabel(table)} is on the screen.";
+            return;
+        }
+        // Another table: the table order on the screen goes back to its table first (kept open, nothing lost).
+        if (CurrentTable is not null && CartLines.Count > 0 && !await SaveTableAsync())
+            return;
         if (OpenTables.TryGetValue(table, out var held))
         {
             if (CartLines.Count > 0)
             {
-                ScanError = string.Equals(CurrentTable, table, StringComparison.OrdinalIgnoreCase)
-                    ? $"{HospitalityRules.TableLabel(table)} is already on the screen."
-                    : "Send, hold or pay the order on the screen first.";
+                ScanError = "Charge, hold or void the order on the screen first.";
                 return;
             }
             await RecallAsync(held);
             return;
         }
-        if (CurrentTable is not null && CartLines.Count > 0 && !string.Equals(CurrentTable, table, StringComparison.OrdinalIgnoreCase))
-        {
-            ScanError = $"Send {HospitalityRules.TableLabel(CurrentTable)} first.";
-            return;
-        }
         CurrentTable = table;
         ScanError = null;
         ScanNote = CartLines.Count > 0
-            ? $"This order is now for {HospitalityRules.TableLabel(table)}. Tap 🔔 Send when it's ready for the kitchen."
-            : $"{HospitalityRules.TableLabel(table)}: add the items, then tap 🔔 Send.";
+            ? $"This order is now for {HospitalityRules.TableLabel(table)}. Tap 🔔 Send to kitchen when it's ready."
+            : $"{HospitalityRules.TableLabel(table)}: add the items, then tap 🔔 Send to kitchen.";
     }
 
     /// <summary>
@@ -1162,8 +1162,14 @@
         var label = HospitalityRules.TableLabel(table);
         var printed = await PrintNewItemsAsync(label);
         ScanNote = printed.Length == 0
-            ? $"Nothing new for the kitchen on {label}. Charge to pay now, or 🍽 Tables to keep it open."
-            : $"{label} sent ({printed}). Charge to pay now, or 🍽 Tables to keep it open for later.";
+            ? $"Nothing new for the kitchen on {label}. Charge to pay now, or 🍽 Tables → Keep open to pay later."
+            : $"{label} sent to the kitchen ({printed}). Charge to pay now, or 🍽 Tables → Keep open to pay later.";
+    }
+
+    private async Task KeepTableOpenAsync()
+    {
+        ShowTables = false;
+        await SaveTableAsync();
     }
 
     /// <summary>The table order on the screen goes back to its table (held), so the screen is free.</summary>

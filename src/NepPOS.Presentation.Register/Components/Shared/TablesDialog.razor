@@ -7,6 +7,10 @@
             <h2>🍽 Tables</h2>
             <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
         </div>
+        @if (CanKeepOpen && Current is { } current)
+        {
+            <button class="rd-btn primary tb-keep" @onclick="() => OnKeepOpen.InvokeAsync()">💾 Keep Table @current open (pay later)</button>
+        }
         <div class="tb-grid">
             @foreach (var table in Tables)
             {
@@ -27,7 +31,7 @@
                 </button>
             }
         </div>
-        <p class="rd-muted">Open a table, add items, then 🔔 Send: the dockets print and the order stays on the screen. Charge to pay now; or open 🍽 Tables again to keep it open (red) for later.</p>
+        <p class="rd-muted">Pick a table, add items, then 🔔 Send to kitchen. Pay now with Charge, or come back here and tap Keep open (the table turns red). Close only looks: nothing is put on hold.</p>
     </div>
 </div>
 
@@ -38,6 +42,10 @@
     [Parameter, EditorRequired] public IReadOnlyDictionary<string, HeldSale> Open { get; set; } = new Dictionary<string, HeldSale>();
 
     [Parameter] public string? Current { get; set; }
+
+    /// <summary>A table order is on the screen: offer to keep it open on its table (pay later).</summary>
+    [Parameter] public bool CanKeepOpen { get; set; }
+    [Parameter] public EventCallback OnKeepOpen { get; set; }
     [Parameter] public EventCallback<string> OnPick { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
