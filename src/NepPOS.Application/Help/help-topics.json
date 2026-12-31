@@ -473,7 +473,8 @@
       "Tap **🍽 Tables** and tap a free table.",
       "Add the items, then tap **🔔 Send to kitchen**: the docket prints and the order stays on the screen.",
       "Paying now? Tap **Charge**. Paying later? Tap **🍽 Tables → 💾 Keep open**: the table turns red.",
-      "To add more or pay, tap the red table in 🍽 Tables. Close only looks; it never puts an order on hold."
+      "To add more or pay, tap the red table in 🍽 Tables. Close only looks; it never puts an order on hold.",
+      "After paying, the table shows amber (paid, still seated). Tap **✓ Clear** when they leave: it's free (white) again."
     ] },
 
   { "id": "kitchen", "title": "Kitchen and bar dockets", "who": "manager", "edition": "hospitality",

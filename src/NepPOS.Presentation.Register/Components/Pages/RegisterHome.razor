@@ -407,8 +407,8 @@
     @if (ShowTables)
     {
         <TablesDialog Tables="HospitalityRules.TableNames(Settings.Hospitality)" Open="OpenTables" Current="@CurrentTable"
-                      CanKeepOpen="@(CurrentTable is not null && CartLines.Count > 0)"
-                      OnPick="PickTableAsync" OnKeepOpen="KeepTableOpenAsync" OnClose="() => ShowTables = false" />
+                      CanKeepOpen="@(CurrentTable is not null && CartLines.Count > 0)" Paid="PaidTables"
+                      OnPick="PickTableAsync" OnKeepOpen="KeepTableOpenAsync" OnClear="ClearTable" OnClose="() => ShowTables = false" />
     }
 
     @if (AmountFor is { } split)
@@ -1120,6 +1120,7 @@
             .Where(x => x.Table is not null)
             .GroupBy(x => x.Table!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Held, StringComparer.OrdinalIgnoreCase);
+        PaidTables = TableStatus.Paid();
         ShowTables = true;
     }
 
@@ -1146,6 +1147,7 @@
             return;
         }
         CurrentTable = table;
+        TableStatus.Clear(table);   // a new order: it's not "paid and seated" any more
         ScanError = null;
         ScanNote = CartLines.Count > 0
             ? $"This order is now for {HospitalityRules.TableLabel(table)}. Tap 🔔 Send to kitchen when it's ready."
@@ -1189,6 +1191,8 @@
     {
         if (_docketsFor == saleId) return;   // a retried save
         _docketsFor = saleId;
+        if (CurrentTable is { } paidTable)
+            TableStatus.MarkPaid(paidTable);   // still seated: amber in Tables until ✓ Clear
         var heading = OrderHeadingFor(invoice) ?? $"Invoice {invoice}";
         if (CurrentTable is null && Settings.Hospitality.OrderNumbers)
         {
@@ -1216,8 +1220,13 @@
     private async Task<string> PrintNewItemsAsync(string heading)
     {
         var settings = Settings.Hospitality;
-        var pending = CartLines
-            .Where(l => IsGoods(l) && l.Quantity > l.Sent)
+        var unsent = CartLines.Where(l => IsGoods(l) && l.Quantity > l.Sent).ToList();
+        if (unsent.Count > 0 && HospitalityRules.WhyNothingPrints(unsent.Select(l => l.Category), settings) is { } why)
+        {
+            ShowDocketProblem(why);
+            return "";
+        }
+        var pending = unsent
             .Select(l => (Line: l, Station: HospitalityRules.StationFor(l.Category, settings)))
             .Where(x => x.Station != DocketStation.None)
             .ToList();
@@ -1233,7 +1242,7 @@
                 var result = await Hardware.PrintDocketAsync(HospitalityRules.PrinterFor(group.Key, settings), docket);
                 if (!result.Succeeded)
                 {
-                    ScanError = $"{group.Key} docket didn't print: {result.Message}";
+                    ShowDocketProblem($"{group.Key} docket didn't print: {result.Message}");
                     continue;
                 }
                 foreach (var x in group)
@@ -1242,11 +1251,32 @@
             }
             catch (Exception ex)
             {
-                ScanError = $"{group.Key} docket didn't print: {ex.Message}";
+                ShowDocketProblem($"{group.Key} docket didn't print: {ex.Message}");
             }
         }
         await InvokeAsync(StateHasChanged);
         return string.Join(", ", sent);
+    }
+
+    /// <summary>A docket problem stays on the screen after the sale is finished, so it's never missed.</summary>
+    private string? _docketProblem;
+
+    private void ShowDocketProblem(string problem)
+    {
+        _docketProblem = problem;
+        ScanError = problem;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    // ---- tables that paid but are still seated ----
+    [Inject] private TableStatusStore TableStatus { get; set; } = default!;
+    private IReadOnlyDictionary<string, DateTime> PaidTables = new Dictionary<string, DateTime>();
+
+    private void ClearTable(string table)
+    {
+        TableStatus.Clear(table);
+        PaidTables = TableStatus.Paid();
+        ScanNote = $"{HospitalityRules.TableLabel(table)} is free.";
     }
 
     private void AddTip(decimal amount)
@@ -1548,7 +1578,8 @@
         ActiveSale = null;
         ActiveRefund = null;
         CartLines.Clear();
-        ScanError = null;
+        ScanError = _docketProblem;
+        _docketProblem = null;
         ScanNote = null;
         ClearReturn();
         (SurchargeOff, SurchargeOn) = (false, false);

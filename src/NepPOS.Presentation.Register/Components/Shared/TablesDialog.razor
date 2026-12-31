@@ -16,22 +16,39 @@
             {
                 var t = table;
                 var open = Open.TryGetValue(t, out var held) ? held : null;
-                <button class="tb-table @(open is null ? "" : "busy") @(string.Equals(Current, t, StringComparison.OrdinalIgnoreCase) ? "current" : "")"
-                        @onclick="() => OnPick.InvokeAsync(t)">
-                    <strong>@t</strong>
-                    @if (open is not null)
+                var current = string.Equals(Current, t, StringComparison.OrdinalIgnoreCase);
+                var paidAt = open is null && !current && Paid.TryGetValue(t, out var at) ? at : (DateTime?)null;
+                <div class="tb-cell">
+                    <button class="tb-table @(open is not null || current ? "busy" : paidAt is not null ? "paid" : "") @(current ? "current" : "")"
+                            @onclick="() => OnPick.InvokeAsync(t)">
+                        <strong>@t</strong>
+                        @if (open is not null)
+                        {
+                            <span>@open.Total.ToString("C")</span>
+                            <small>to pay · @Minutes(open.HeldUtc) min</small>
+                        }
+                        else if (current)
+                        {
+                            <small>on the screen</small>
+                        }
+                        else if (paidAt is { } paidUtc)
+                        {
+                            <span>Paid ✓</span>
+                            <small>seated · @Minutes(paidUtc) min</small>
+                        }
+                        else
+                        {
+                            <small>free</small>
+                        }
+                    </button>
+                    @if (paidAt is not null)
                     {
-                        <span>@open.Total.ToString("C")</span>
-                        <small>@Minutes(open) min · @open.ItemCount item(s)</small>
+                        <button class="tb-clear" @onclick="() => OnClear.InvokeAsync(t)">✓ Clear (they've left)</button>
                     }
-                    else
-                    {
-                        <small>free</small>
-                    }
-                </button>
+                </div>
             }
         </div>
-        <p class="rd-muted">Pick a table, add items, then 🔔 Send to kitchen. Pay now with Charge, or come back here and tap Keep open (the table turns red). Close only looks: nothing is put on hold.</p>
+        <p class="rd-muted">Pick a table, add items, then 🔔 Send to kitchen. Pay now with Charge, or come back here and tap Keep open (the table turns red). Red = still to pay. Amber = paid, still seated (tap ✓ Clear when they leave). White = free. Close only looks.</p>
     </div>
 </div>
 
@@ -46,8 +63,14 @@
     /// <summary>A table order is on the screen: offer to keep it open on its table (pay later).</summary>
     [Parameter] public bool CanKeepOpen { get; set; }
     [Parameter] public EventCallback OnKeepOpen { get; set; }
+
+    /// <summary>Tables that paid but are still seated: table → when they paid (UTC).</summary>
+    [Parameter] public IReadOnlyDictionary<string, DateTime> Paid { get; set; } = new Dictionary<string, DateTime>();
+
+    /// <summary>✓ Clear: they've left, the table is free.</summary>
+    [Parameter] public EventCallback<string> OnClear { get; set; }
     [Parameter] public EventCallback<string> OnPick { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
-    private static int Minutes(HeldSale held) => Math.Max(0, (int)(DateTime.UtcNow - DateTime.SpecifyKind(held.HeldUtc, DateTimeKind.Utc)).TotalMinutes);
+    private static int Minutes(DateTime utc) => Math.Max(0, (int)(DateTime.UtcNow - DateTime.SpecifyKind(utc, DateTimeKind.Utc)).TotalMinutes);
 }
