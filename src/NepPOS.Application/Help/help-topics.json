@@ -1,0 +1,503 @@
+[
+  { "id": "add-customer", "title": "Add a customer", "who": "cashier",
+    "keywords": ["new customer", "create customer", "customer details", "member", "save customer", "register customer"],
+    "steps": [
+      "On the sale screen tap **＋ Add customer** (on the order).",
+      "Tap **＋ New**, type their name and phone (email and birthday if they give them).",
+      "Tick **OK to text them offers** only if they say yes.",
+      "Tap **Save**. They're on the sale and saved for every store."
+    ],
+    "note": "Managers can edit every detail later in Manage → Customers.", "href": "manage/customers" },
+
+  { "id": "customer-on-sale", "title": "Put a customer on the sale", "who": "cashier",
+    "keywords": ["find customer", "search customer", "select customer", "customer card", "scan customer", "loyalty card"],
+    "steps": [
+      "Tap **＋ Add customer** on the order.",
+      "Search by name, phone, email or CUST- number, and tap them.",
+      "Or scan their customer card: it puts them on the sale straight away."
+    ],
+    "note": "Their discount, trade prices and points are applied by themselves." },
+
+  { "id": "edit-customer", "title": "Change a customer's details", "who": "manager",
+    "keywords": ["edit customer", "update customer", "customer phone", "customer email", "deactivate customer"],
+    "steps": [
+      "Go to **⚙ Manage → Customers**.",
+      "Search for them and tap their name.",
+      "Change the details and tap **Save**."
+    ],
+    "href": "manage/customers" },
+
+  { "id": "customer-discount", "title": "Give a customer their own discount", "who": "manager",
+    "keywords": ["customer discount", "member discount", "vip", "percent off customer", "staff discount"],
+    "steps": [
+      "**⚙ Manage → Customers**, tap the customer.",
+      "Type **Their discount** as a % (0 = none) and tap **Save**.",
+      "At the till their % comes off every item that has no other discount, as soon as they're on the sale."
+    ],
+    "href": "manage/customers" },
+
+  { "id": "customer-card", "title": "Print a customer card", "who": "manager",
+    "keywords": ["member card", "customer barcode", "print card", "loyalty card print"],
+    "steps": [
+      "**⚙ Manage → Customers**, tap the customer.",
+      "Tap **🪪 Print card**. It prints on the receipt printer with their code as a barcode.",
+      "Scanning the card at the till puts them on the sale."
+    ],
+    "href": "manage/customers" },
+
+  { "id": "customer-history", "title": "See what a customer has bought", "who": "manager",
+    "keywords": ["purchase history", "customer history", "how much spent", "customer quote", "customer report"],
+    "steps": [
+      "**⚙ Manage → Customers**, tap the customer.",
+      "Under **Purchases** choose This week, This month, This year or Last 12 months.",
+      "Tap a sale to see its items, or **Print summary** for the customer."
+    ],
+    "href": "manage/customers" },
+
+  { "id": "birthday", "title": "Customer birthdays", "who": "cashier",
+    "keywords": ["birthday", "dob", "date of birth", "birthday list", "birthdays this month"],
+    "steps": [
+      "Add the birthday when saving the customer (it's optional).",
+      "When they're on a sale within a week of their birthday, the sale screen shows 🎂.",
+      "Managers: **⚙ Manage → Customers → 🎂 Birthdays in (month)** lists this month's birthdays."
+    ],
+    "href": "manage/customers" },
+
+  { "id": "account-customer", "title": "Account customers (buy now, pay later)", "who": "manager",
+    "keywords": ["account", "credit", "pay later", "charge account", "debtor", "tab", "on account"],
+    "steps": [
+      "**⚙ Manage → Customers**, tap the customer and tick **Can buy on account**.",
+      "Set the credit limit and how many days they have to pay, then **Save**.",
+      "At the till put them on the sale and pay with **ACCOUNT**.",
+      "When they pay off their account: put them on the sale and use **Take payment** in the customer window."
+    ],
+    "note": "**⚙ Manage → Debtors** shows who owes you and how overdue.", "href": "manage/debtors" },
+
+  { "id": "trade-prices", "title": "Trade (wholesale) prices", "who": "manager", "edition": "notlite",
+    "keywords": ["trade price", "wholesale", "business price", "second price", "price level", "trade customer"],
+    "steps": [
+      "**⚙ Manage → Products & PLUs**, open a product and type its **Trade price**. Save.",
+      "**⚙ Manage → Customers**, open the business customer and tick **Trade customer**. Save.",
+      "At the till, put that customer on the sale: the prices change to trade prices."
+    ],
+    "href": "manage/plu" },
+
+  { "id": "sell-item", "title": "Sell an item", "who": "cashier",
+    "keywords": ["add item", "scan", "barcode", "ring up", "sell product", "add product to sale"],
+    "steps": [
+      "Scan the barcode, or tap the product on Favourites, its department, or A–Z.",
+      "Or type part of the name, the PLU or the barcode in the search box.",
+      "Tap **+** or **−** on a line to change how many."
+    ] },
+
+  { "id": "unknown-barcode", "title": "A barcode that isn't on the system", "who": "cashier",
+    "keywords": ["not found", "unknown barcode", "barcode not found", "new barcode", "quick add"],
+    "steps": [
+      "NepPOS shows **Not found** with the barcode.",
+      "A manager or owner can type the name, department and price and tap **Add and sell**.",
+      "Otherwise tap Close and put the item aside for the owner."
+    ] },
+
+  { "id": "remove-item", "title": "Remove an item or change the quantity", "who": "cashier",
+    "keywords": ["remove item", "delete item", "wrong item", "wrong plu", "take off", "minus", "quantity"],
+    "steps": [
+      "Tap **−** on the line. At 1 it takes the line off.",
+      "Tap **+** to add another.",
+      "Every removal is written in the Journal."
+    ] },
+
+  { "id": "void", "title": "Void (cancel) the whole sale", "who": "cashier",
+    "keywords": ["void", "cancel sale", "clear sale", "delete sale", "start again"],
+    "steps": [
+      "Tap **✕ Void** on the order.",
+      "A manager may need to approve it (scan their card or type their PIN)."
+    ] },
+
+  { "id": "discount", "title": "Give a discount", "who": "cashier",
+    "keywords": ["discount", "percent off", "money off", "reduce price", "change price", "price change"],
+    "steps": [
+      "One item: tap its line. The whole sale: tap **Discount** on the order.",
+      "Choose a % or type a $ amount, and pick a reason.",
+      "To change an item's price, use **Change price** on the line.",
+      "Over your limit? A manager approves it."
+    ] },
+
+  { "id": "hold-recall", "title": "Hold a sale and bring it back", "who": "cashier",
+    "keywords": ["hold", "recall", "park", "save sale for later", "forgot wallet", "suspend"],
+    "steps": [
+      "Tap **Hold**, give the sale a name (e.g. \"Ram, red jacket\") and serve the next person.",
+      "Tap **Recall** to bring it back, or swap it with the sale on the screen in one tap.",
+      "Only a manager can delete a held sale, with a reason."
+    ] },
+
+  { "id": "no-sale", "title": "Open the cash drawer (No sale)", "who": "cashier",
+    "keywords": ["no sale", "open drawer", "cash drawer", "give change", "drawer"],
+    "steps": [
+      "Tap **No sale** on the order.",
+      "A manager may need to approve it. Who opened it is written in the Journal."
+    ] },
+
+  { "id": "charge", "title": "Take payment", "who": "cashier",
+    "keywords": ["pay", "payment", "charge", "cash", "card", "eftpos", "tender", "split payment"],
+    "steps": [
+      "Tap **Charge $…**.",
+      "CASH: tap the amount handed over; NepPOS shows the change and opens the drawer.",
+      "EFTPOS: the amount goes to the terminal; the customer taps their card.",
+      "To split, type part of the amount first, pay it, then pay the rest another way."
+    ],
+    "note": "If EFTPOS says the result is unknown, don't charge again: check the terminal first." },
+
+  { "id": "afterpay", "title": "Afterpay, Zip and other pay-later cards", "who": "cashier",
+    "keywords": ["afterpay", "zip", "buy now pay later", "bnpl", "humm", "latitude"],
+    "steps": [
+      "Tap **Charge** and choose **EFTPOS**.",
+      "The customer taps their Afterpay (or Zip) card on the terminal, like any card.",
+      "Refunds go back the same way, through EFTPOS."
+    ],
+    "note": "Your shop must be approved for Afterpay in-store first. You don't need a separate Afterpay button." },
+
+  { "id": "receipt", "title": "Print, reprint or email a receipt", "who": "cashier",
+    "keywords": ["receipt", "reprint", "print receipt", "email receipt", "copy receipt", "invoice"],
+    "steps": [
+      "When the sale is done tap **Print receipt** (or **Reprint receipt**).",
+      "**Email receipt** sends it to the customer (Manage → Email must be set up).",
+      "An older receipt: **⚙ Manage → Journal**, find the sale, and print it there."
+    ] },
+
+  { "id": "return", "title": "Return or refund an item", "who": "cashier",
+    "keywords": ["return", "refund", "money back", "exchange", "faulty", "change of mind", "give back"],
+    "steps": [
+      "Tap **↩ Return** on the order.",
+      "Scan the receipt barcode, or type the invoice number.",
+      "Tick what's coming back, choose a reason and tap **Add to order**.",
+      "Tap **Refund $…** and choose how the money goes back. For an exchange, scan the new items too."
+    ] },
+
+  { "id": "return-no-receipt", "title": "A return without a receipt", "who": "cashier",
+    "keywords": ["no receipt", "lost receipt", "return without receipt"],
+    "steps": [
+      "Tap **↩ Return**, then **No receipt?** and **Show that day's sales** to find it by date.",
+      "If it can't be found, your shop's return rules decide: store credit, cash, or a manager."
+    ] },
+
+  { "id": "gift-card-sell", "title": "Sell a gift card", "who": "cashier",
+    "keywords": ["gift card", "voucher", "sell gift card", "load gift card", "top up"],
+    "steps": [
+      "Tap **🎁 Gift card → New card**.",
+      "Scan the card and type the amount to load.",
+      "Charge the sale as normal. Gift cards are GST-free when sold."
+    ] },
+
+  { "id": "gift-card-balance", "title": "Check or spend a gift card or store credit", "who": "cashier",
+    "keywords": ["gift card balance", "check balance", "store credit", "sc-", "gc-", "spend gift card", "voucher balance"],
+    "steps": [
+      "Check: tap **🎁 Gift card**, scan or type the code (GC-… or SC-…), tap **Check balance**.",
+      "Spend: on the payment screen tap **GIFT CARD** and scan or type the code.",
+      "It works on every till of the business."
+    ] },
+
+  { "id": "points", "title": "Loyalty points", "who": "cashier",
+    "keywords": ["points", "loyalty", "rewards", "spend points", "earn points"],
+    "steps": [
+      "Put the customer on the sale: they earn points by themselves.",
+      "To pay with points, tap **POINTS** on the payment screen.",
+      "Managers set the rules in **⚙ Manage → Promotions → Loyalty points**."
+    ],
+    "href": "manage/promotions" },
+
+  { "id": "modifiers-sell", "title": "Choose milk, syrups and extras (modifiers)", "who": "cashier",
+    "keywords": ["modifier", "milk", "soy", "syrup", "extra shot", "options", "large", "takeaway"],
+    "steps": [
+      "Tap the item: a pop-up opens with its choices.",
+      "Tap the choices (tap again to take one off). The price shows the extras.",
+      "Tap **✓ Add**. **✕ None** adds it plain."
+    ] },
+
+  { "id": "modifiers-setup", "title": "Set up modifiers", "who": "manager", "edition": "notlite",
+    "keywords": ["create modifier", "modifier group", "add milk options", "setup modifiers"],
+    "steps": [
+      "**⚙ Manage → Modifiers → + New group** (or **Start with café groups**).",
+      "Name it, choose **One at most** or **Any number**, and tick **Must choose one** if needed.",
+      "Tap the departments it's for and add the options with their extra price.",
+      "**Save**. The store's other tills get it within a minute."
+    ],
+    "href": "manage/modifiers" },
+
+  { "id": "age-check", "title": "18+ items (tobacco, vapes, alcohol)", "who": "cashier",
+    "keywords": ["age", "18", "id", "tobacco", "cigarettes", "vape", "alcohol", "age check", "underage"],
+    "steps": [
+      "Managers: **⚙ Manage → Products & PLUs**, open the product, **More** tab, tick **18+ only**.",
+      "At the till NepPOS asks you to check their age, showing the latest birth date allowed.",
+      "Tap **Yes, 18 or over** to add it, or **No** to leave it off. You're asked once per sale."
+    ],
+    "href": "manage/plu" },
+
+  { "id": "layby", "title": "Start a lay-by", "who": "cashier", "edition": "notlite",
+    "keywords": ["layby", "lay-by", "lay by", "deposit", "pay over time", "put aside", "keep aside"],
+    "steps": [
+      "Put the items on the sale and add the customer.",
+      "Tap **🧾 Lay-by**, check the deposit and pay-off date, and tap **Start lay-by**.",
+      "Charge the deposit as normal, then print the slip for the customer.",
+      "Keep the items aside: stock comes off when they're collected."
+    ] },
+
+  { "id": "layby-pay", "title": "Take a lay-by payment, collect or cancel", "who": "cashier", "edition": "notlite",
+    "keywords": ["layby payment", "pay layby", "collect layby", "cancel layby", "lb-"],
+    "steps": [
+      "Tap **🧾 Lay-by** and find it by LB- number, name or phone.",
+      "Payment: type the amount and tap **Take payment**, then charge it.",
+      "Collect: with nothing else on the sale tap **Collect**, charge what's left and hand over the items.",
+      "Cancel (a manager approves): refunds what was paid less any fee."
+    ],
+    "note": "Managers see every lay-by in ⚙ Manage → Lay-bys, and set the deposit and fee in Payment types.", "href": "manage/laybys" },
+
+  { "id": "products", "title": "Add or change a product", "who": "manager",
+    "keywords": ["new product", "add product", "plu", "change price", "edit product", "product price", "cost price"],
+    "steps": [
+      "**⚙ Manage → Products & PLUs**.",
+      "Tap **+ New product** (or tap a product to change it).",
+      "Type the name, department, PLU, barcode and price. Add the cost to see your margin.",
+      "**Save**. Your other tills get it within a minute."
+    ],
+    "href": "manage/plu" },
+
+  { "id": "import-products", "title": "Import many products at once", "who": "manager",
+    "keywords": ["import", "csv", "excel", "bulk", "upload products", "spreadsheet"],
+    "steps": [
+      "**⚙ Manage → Products & PLUs → ⬇ Export CSV** to get the right format.",
+      "Fill it in Excel and save as CSV.",
+      "Tap **⬆ Import CSV**, check what will change, then **Import**."
+    ],
+    "href": "manage/plu" },
+
+  { "id": "labels", "title": "Print shelf labels", "who": "manager", "edition": "notlite",
+    "keywords": ["shelf label", "price label", "print label", "barcode label"],
+    "steps": [
+      "**⚙ Manage → Shelf labels**.",
+      "Add products (or scan them).",
+      "Print on A4 label sheets or the label printer."
+    ],
+    "href": "manage/labels" },
+
+  { "id": "promotions", "title": "Set up a promotion", "who": "manager", "edition": "notlite",
+    "keywords": ["promotion", "special", "multi buy", "3 for 10", "happy hour", "sale price", "deal"],
+    "steps": [
+      "**⚙ Manage → Promotions**.",
+      "Choose a multi-buy, % off, $ off or happy hour, and the products or department.",
+      "Save. It applies by itself on the sale screen and shows **You save**."
+    ],
+    "href": "manage/promotions" },
+
+  { "id": "receive-stock", "title": "Receive a delivery", "who": "manager",
+    "keywords": ["delivery", "receive stock", "stock in", "supplier invoice", "goods in"],
+    "steps": [
+      "**⚙ Manage → Receive stock → New delivery**: choose the supplier, invoice number and date.",
+      "Scan each product and check the quantity and cost (ex GST).",
+      "**Save**: stock goes up and what you owe the supplier is recorded.",
+      "A mistake? Open the delivery and tap **Reverse delivery**."
+    ],
+    "href": "manage/receiving" },
+
+  { "id": "stocktake", "title": "Do a stocktake (count your stock)", "who": "manager", "edition": "notlite",
+    "keywords": ["stocktake", "count stock", "stock count", "inventory count", "wrong stock"],
+    "steps": [
+      "**⚙ Manage → Stocktake → Start a count** and name it.",
+      "Scan each item (every scan adds one), or type the total.",
+      "Check the differences, then **Yes, post it**. Only what you counted changes."
+    ],
+    "href": "manage/stocktake" },
+
+  { "id": "wastage", "title": "Write off broken or expired stock", "who": "manager", "edition": "notlite",
+    "keywords": ["wastage", "write off", "expired", "broken", "damaged", "ullage", "supplier return"],
+    "steps": [
+      "**⚙ Manage → Wastage → Write off stock**.",
+      "Scan the product, type how many and pick a reason.",
+      "For a supplier return, choose the supplier and type their credit number."
+    ],
+    "href": "manage/wastage" },
+
+  { "id": "purchase-orders", "title": "Order from a supplier", "who": "manager", "edition": "notlite",
+    "keywords": ["purchase order", "reorder", "order stock", "supplier order", "low stock"],
+    "steps": [
+      "Give products a reorder point in Products & PLUs.",
+      "**⚙ Manage → Purchase orders** suggests what to order from each supplier.",
+      "Send the order, and receive it when it arrives."
+    ],
+    "href": "manage/purchase-orders" },
+
+  { "id": "transfers", "title": "Send stock to another store", "who": "manager", "edition": "notlite",
+    "keywords": ["transfer", "move stock", "another store", "send stock"],
+    "steps": [
+      "**⚙ Manage → Transfers → Send stock**.",
+      "Choose the store, scan the products and how many, and send.",
+      "The other store counts it in when it arrives."
+    ],
+    "href": "manage/transfers" },
+
+  { "id": "add-staff", "title": "Add a staff member or change a PIN", "who": "manager",
+    "keywords": ["staff", "employee", "new staff", "pin", "forgot pin", "change pin", "role", "staff card"],
+    "steps": [
+      "**⚙ Manage → Staff & PINs**, add the person: name, role and a starting PIN.",
+      "Forgot a PIN? Open them and use **Change PIN**.",
+      "Print a staff card there to sign in by scanning. When someone leaves, untick them."
+    ],
+    "note": "If the owner forgets their PIN, contact NepPOS support. Don't reinstall.", "href": "manage/staff" },
+
+  { "id": "clock", "title": "Clock in and out", "who": "cashier",
+    "keywords": ["clock in", "clock out", "shift", "start shift", "timesheet", "hours"],
+    "steps": [
+      "Tap your name at the top right of the sale screen.",
+      "Tap **🕑 Clock in** when your shift starts, and **Clock out** when it ends.",
+      "Managers see the hours in **⚙ Manage → Timesheets**."
+    ] },
+
+  { "id": "sign-out", "title": "Sign in and sign out", "who": "cashier",
+    "keywords": ["sign in", "log in", "sign out", "log out", "switch user", "lock"],
+    "steps": [
+      "Sign in with your PIN, or scan your staff card.",
+      "To sign out, tap your name at the top right, then **↩ Sign out**.",
+      "Sign out whenever you leave the till."
+    ] },
+
+  { "id": "web-orders", "title": "Pack a web or app order", "who": "cashier",
+    "keywords": ["web order", "online order", "app order", "pick", "pack", "delivery order", "pickup order", "click and collect"],
+    "steps": [
+      "Tap **Web orders** at the top and open the order.",
+      "**🖨 Pick list**, then **Start picking** and scan each item into the bag.",
+      "Tap **Packed — ready**, print the bag labels.",
+      "Pickup: **Collected — complete**. Delivery: **Sent out — complete**."
+    ] },
+
+  { "id": "end-of-day", "title": "Close the day (Z report)", "who": "manager",
+    "keywords": ["end of day", "close day", "z report", "x report", "cash up", "takings", "eod", "close till"],
+    "steps": [
+      "Finish the last sale and count the cash in the drawer.",
+      "**⚙ Manage → Reports & End of Day**: compare **Cash in drawer** with your count.",
+      "Tap **Close day (Z)** and confirm. The report prints (and is emailed if set up).",
+      "Bank the cash, leaving your float."
+    ],
+    "href": "manage/reports" },
+
+  { "id": "reports", "title": "Sales reports", "who": "manager",
+    "keywords": ["report", "sales report", "best sellers", "how much sold", "busiest", "export", "pdf"],
+    "steps": [
+      "**⚙ Manage → Reports & End of Day**.",
+      "Choose today or any period: sales, payments, departments, best sellers, busiest hour.",
+      "Save it as PDF or CSV."
+    ],
+    "href": "manage/reports" },
+
+  { "id": "journal", "title": "Check what happened (Journal)", "who": "manager",
+    "keywords": ["journal", "history", "who voided", "audit", "what happened", "find sale"],
+    "steps": [
+      "**⚙ Manage → Journal** lists every sale, void, refund, price change and drawer opening.",
+      "Search by date or type to see who did what, and when."
+    ],
+    "href": "manage/journal" },
+
+  { "id": "printer", "title": "The receipt doesn't print", "who": "cashier",
+    "keywords": ["printer", "not printing", "receipt printer", "paper", "printer offline", "setup printer"],
+    "steps": [
+      "Check the printer is on, has paper and the lid is closed.",
+      "Managers: **⚙ Manage → Receipt & printer**, check the printer chosen and tap test print.",
+      "If it was unplugged, close and open NepPOS again."
+    ],
+    "href": "manage/receipt-settings" },
+
+  { "id": "offline", "title": "The internet is down", "who": "cashier",
+    "keywords": ["offline", "internet", "no connection", "head office", "not connected", "sync", "not sending"],
+    "steps": [
+      "Keep selling: everything is saved on the till.",
+      "It's sent to Head Office by itself when the internet comes back.",
+      "Managers: **⚙ Manage → Head Office** shows what's waiting and has **Send now**."
+    ],
+    "href": "manage/head-office" },
+
+  { "id": "receipt-details", "title": "Change the shop details on receipts", "who": "manager",
+    "keywords": ["abn", "address", "shop name", "receipt header", "footer", "logo", "qr code"],
+    "steps": [
+      "**⚙ Manage → Receipt & printer**.",
+      "Change the business name, ABN, address, phone, footer or QR codes.",
+      "Save, then test print."
+    ],
+    "href": "manage/receipt-settings" },
+
+  { "id": "payment-types", "title": "Add a payment type", "who": "manager",
+    "keywords": ["payment type", "tender", "cheque", "bank transfer", "add payment button"],
+    "steps": [
+      "**⚙ Manage → Payment types → + Add a payment type**.",
+      "Name it and tick whether it opens the drawer or needs a reference.",
+      "Save. It's only a label for reports: card payments (including Afterpay) go through EFTPOS."
+    ],
+    "href": "manage/payment-types" },
+
+  { "id": "customer-display", "title": "Set up the customer display", "who": "manager",
+    "keywords": ["customer display", "second screen", "ads", "promo pictures", "monitor"],
+    "steps": [
+      "Plug the second screen into the till PC.",
+      "**⚙ Manage → Till options → Second screen**: choose Customer display or Ad screen.",
+      "Put ad pictures or videos in the Ads folder, and Save."
+    ],
+    "href": "manage/till-options" },
+
+  { "id": "edition", "title": "Lite, Retail or Hospitality", "who": "manager",
+    "keywords": ["edition", "lite", "simple", "hospitality", "cafe mode", "restaurant mode", "hide menus", "version"],
+    "steps": [
+      "**⚙ Manage → Till options → Edition**.",
+      "Lite: just selling. Retail: shops and groceries. Hospitality: adds tables, dockets, order numbers and tips.",
+      "Save. Nothing is deleted when you switch."
+    ],
+    "href": "manage/till-options" },
+
+  { "id": "sms", "title": "Send an SMS offer", "who": "manager", "edition": "notlite",
+    "keywords": ["sms", "text message", "marketing", "offer", "clicksend"],
+    "steps": [
+      "**⚙ Manage → SMS offers**: set up your SMS account once.",
+      "Write the message and tap **Send me a test**.",
+      "Then **Send to … customers**. Only customers who said yes get it."
+    ],
+    "href": "manage/sms" },
+
+  { "id": "backup", "title": "Backups and updates", "who": "manager",
+    "keywords": ["backup", "restore", "update", "new version", "usb backup"],
+    "steps": [
+      "NepPOS backs up every day by itself.",
+      "**⚙ Manage → Backups & updates**: set a second copy to a USB drive or cloud folder.",
+      "Updates install by themselves when NepPOS starts."
+    ],
+    "href": "manage/maintenance" },
+
+  { "id": "tables", "title": "Table orders", "who": "cashier", "edition": "hospitality",
+    "keywords": ["table", "dine in", "open table", "table order", "send to kitchen", "tab"],
+    "steps": [
+      "Tap **🍽 Tables** and tap a free table.",
+      "Add the items, then tap **🔔 Send**: the dockets print and the table stays open.",
+      "To add more or pay, tap the red table, add items or tap Charge."
+    ] },
+
+  { "id": "kitchen", "title": "Kitchen and bar dockets", "who": "manager", "edition": "hospitality",
+    "keywords": ["kitchen", "docket", "kitchen printer", "bar printer", "order ticket", "chef"],
+    "steps": [
+      "**⚙ Manage → Hospitality**: choose the kitchen printer (and the bar printer).",
+      "List the bar departments (e.g. Coffee, Drinks); the rest go to the kitchen.",
+      "Tap **🖨 Test kitchen docket**, then Save.",
+      "Counter orders print when paid; table orders when you tap 🔔 Send."
+    ],
+    "href": "manage/hospitality" },
+
+  { "id": "order-number", "title": "Order numbers and calling orders", "who": "cashier", "edition": "hospitality",
+    "keywords": ["order number", "call order", "order ready", "takeaway number", "number on screen"],
+    "steps": [
+      "Counter orders get a number (1–100) on the receipt and the docket.",
+      "When it's ready tap **📣 Call** and tap its number.",
+      "\"Order 23 is ready\" shows on the customer display for a minute."
+    ] },
+
+  { "id": "tips-split", "title": "Tips and splitting the bill", "who": "cashier", "edition": "hospitality",
+    "keywords": ["tip", "gratuity", "split", "split bill", "share bill", "each pays"],
+    "steps": [
+      "Tip: tap **＋ Tip**, choose 10%, 15%, 20% or type an amount.",
+      "Split: tap **÷ Split**, choose how many people, then **Charge it**.",
+      "On the payment screen type each person's share and take it by card or cash."
+    ] }
+]

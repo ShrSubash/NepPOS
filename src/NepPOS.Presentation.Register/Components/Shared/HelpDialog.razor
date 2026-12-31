@@ -1,0 +1,132 @@
+@using System.Text.RegularExpressions
+@using NepPOS.Application.Editions
+@using NepPOS.Application.Help
+
+@*
+    ❓ Help: ask "how do I…?" and get the steps from the NepPOS user guide. Everything is built into the till, so it
+    works with no internet and costs nothing. Managers can jump straight to the page the steps are on.
+*@
+<div class="rd-overlay">
+    <div class="rd-shell hp-shell">
+        <div class="rd-head">
+            <h2>❓ Help</h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+        </div>
+
+        <div class="hp-chat" @ref="_chat">
+            <div class="hp-msg bot">
+                <p>Hi@(string.IsNullOrWhiteSpace(FirstName) ? "" : " " + FirstName)! Ask me how to do something, for example <em>"how do I add a customer?"</em></p>
+                <div class="hp-chips">
+                    @foreach (var t in Popular)
+                    {
+                        var topic = t;
+                        <button class="rd-chip" @onclick="() => Show(topic.Title, topic)">@topic.Title</button>
+                    }
+                </div>
+            </div>
+
+            @foreach (var m in _messages)
+            {
+                if (m.Question is { } q)
+                {
+                    <div class="hp-msg me">@q</div>
+                }
+                <div class="hp-msg bot">
+                    @if (m.Topic is { } topic)
+                    {
+                        <h3>@topic.Title</h3>
+                        <ol>
+                            @foreach (var step in topic.Steps)
+                            {
+                                <li>@Rich(step)</li>
+                            }
+                        </ol>
+                        @if (topic.Note is { Length: > 0 } note)
+                        {
+                            <p class="hp-note">@Rich(note)</p>
+                        }
+                        @if (topic.NeedsManager && !IsManager)
+                        {
+                            <p class="hp-note">This needs a manager or the owner.</p>
+                        }
+                        @if (topic.Href is { } href && IsManager)
+                        {
+                            <button class="rd-btn hp-open" @onclick="() => OnOpenPage.InvokeAsync(href)">Open it now ›</button>
+                        }
+                    }
+                    else
+                    {
+                        <p>I couldn't find that in the guide. Try other words (for example "refund", "gift card", "close the day"), or ask your manager.</p>
+                    }
+                    @if (m.Related.Count > 0)
+                    {
+                        <div class="hp-chips">
+                            <span class="rd-muted">@(m.Topic is null ? "Did you mean:" : "Also:")</span>
+                            @foreach (var r in m.Related)
+                            {
+                                var other = r;
+                                <button class="rd-chip" @onclick="() => Show(other.Title, other)">@other.Title</button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <form class="rd-find" @onsubmit="AskAsync">
+            <input @bind="_question" @bind:event="oninput" placeholder="How do I…?" autocomplete="off" maxlength="200" />
+            <button class="rd-btn primary" type="submit" disabled="@string.IsNullOrWhiteSpace(_question)">Ask</button>
+        </form>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Edition Edition { get; set; }
+    [Parameter] public bool IsManager { get; set; }
+    [Parameter] public string? FirstName { get; set; }
+
+    /// <summary>A Manage page from an answer ("manage/customers"): the screen behind goes there.</summary>
+    [Parameter] public EventCallback<string> OnOpenPage { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private sealed record Message(string? Question, HelpTopic? Topic, IReadOnlyList<HelpTopic> Related);
+
+    private static readonly string[] PopularIds = { "add-customer", "return", "charge", "gift-card-balance", "end-of-day", "hold-recall" };
+
+    private readonly List<Message> _messages = new();
+    private string _question = "";
+    private ElementReference _chat;
+
+    private IEnumerable<HelpTopic> Popular =>
+        PopularIds.Select(id => HelpAssistant.TopicsFor(Edition).FirstOrDefault(t => t.Id == id)).OfType<HelpTopic>();
+
+    private async Task AskAsync()
+    {
+        var question = _question.Trim();
+        if (question.Length == 0) return;
+        _question = "";
+        var answer = HelpAssistant.Ask(question, Edition);
+        _messages.Add(new Message(question, answer.Best, answer.Related));
+        await ScrollAsync();
+    }
+
+    private void Show(string title, HelpTopic topic)
+    {
+        var related = HelpAssistant.Ask(title, Edition).Related.Where(r => r.Id != topic.Id).Take(3).ToList();
+        _messages.Add(new Message(title, topic, related));
+        _ = ScrollAsync();
+    }
+
+    private async Task ScrollAsync()
+    {
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("eval", "document.querySelector('.hp-chat')?.scrollTo({top: 1e9, behavior: 'smooth'})"); }
+        catch (Exception) { /* scrolling is a nicety */ }
+    }
+
+    /// <summary>"Tap **Hold**" → "Tap <b>Hold</b>", with everything else shown as plain text.</summary>
+    private static MarkupString Rich(string text) =>
+        new(Regex.Replace(System.Net.WebUtility.HtmlEncode(text), @"\*\*(.+?)\*\*", "<strong>$1</strong>"));
+}

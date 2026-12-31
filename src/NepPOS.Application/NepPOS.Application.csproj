@@ -5,6 +5,11 @@
     <ProjectReference Include="..\NepPOS.Contracts\NepPOS.Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The user guide's help topics, read by the Help window on the till (works offline). -->
+    <EmbeddedResource Include="Help\help-topics.json" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
