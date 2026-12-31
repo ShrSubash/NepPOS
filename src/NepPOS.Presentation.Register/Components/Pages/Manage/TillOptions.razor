@@ -43,6 +43,14 @@ else
                         <span><strong>@EditionRules.Label(e)</strong> · @EditionRules.Describe(e)</span></label>
                 }
                 <span class="field-note">Changing it hides or shows menus and buttons only. Nothing is deleted: switch back and everything is still there.</span>
+                @if (SavedEdition == Edition.Hospitality)
+                {
+                    <div class="test-row"><button class="chip" @onclick='() => Nav.NavigateTo("/manage/hospitality")'>🍳 Set up kitchen and bar printers, tables and tips ›</button></div>
+                }
+                else if (Edition == Edition.Hospitality)
+                {
+                    <span class="field-note ok">Tap Save. Then Manage → Hospitality (under Store setup) has the kitchen and bar printers.</span>
+                }
             </section>
 
             <section class="card">
@@ -111,6 +119,9 @@ else
 
 @code {
     private Edition Edition = Edition.Retail;
+
+    /// <summary>The edition as saved (the menu follows it once saved).</summary>
+    private Edition SavedEdition = Edition.Retail;
     private DisplayForm Display = new();
     private PriceForm Prices = new();
     private string TestCode = "";
@@ -150,7 +161,7 @@ else
         var settings = SettingsStore.Load();
         Display = DisplayForm.From(settings.CustomerDisplay);
         Prices = PriceForm.From(settings.PriceBarcodes);
-        Edition = settings.Edition;
+        (Edition, SavedEdition) = (settings.Edition, settings.Edition);
         Monitors = CustomerDisplayWindow.MonitorCount();
         AdCount = AdLibrary.List().Count;
     }
@@ -178,6 +189,12 @@ else
             await Journal.WriteAsync(JournalEventType.SettingsChanged,
                 $"Till options saved: {EditionRules.Label(Edition)} edition, customer display {(Display.Enabled ? "on" : "off")}, price barcodes {(prices.Enabled ? $"on ({prices.FirstPrefix}-{prices.LastPrefix}, {prices.ItemDigits}-digit item code)" : "off")}");
             (Message, IsError) = ("Saved.", false);
+            if (SavedEdition != Edition)
+            {
+                SavedEdition = Edition;
+                // The Manage menu shows this edition's pages straight away.
+                Nav.NavigateTo("/manage/till-options", replace: true);
+            }
         }
         catch (Exception)
         {

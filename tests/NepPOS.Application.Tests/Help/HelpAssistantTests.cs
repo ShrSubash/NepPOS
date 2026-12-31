@@ -26,8 +26,8 @@ public class HelpAssistantTests
         Assert.Equal("end-of-day", Best("how to close the day"));
         Assert.Equal("void", Best("cancel the whole sale"));
         Assert.Equal("gift-card-balance", Best("check gift card balance"));
-        Assert.Equal("layby", Best("start a lay-by"));
-        Assert.Equal("layby", Best("lay by deposit"));
+        Assert.Equal("layby", Best("start a lay-by", Edition.Retail));
+        Assert.Equal("layby", Best("lay by deposit", Edition.Retail));
         Assert.Equal("age-check", Best("selling cigarettes 18+"));
         Assert.Equal("afterpay", Best("customer wants to pay with afterpay"));
         Assert.Equal("kitchen", Best("set up kitchen printer"));
@@ -41,6 +41,8 @@ public class HelpAssistantTests
     public void Topics_for_other_editions_are_left_out()
     {
         Assert.NotEqual("layby", Best("start a lay-by", Edition.Lite));
+        Assert.NotEqual("layby", Best("start a lay-by", Edition.Hospitality));
+        Assert.NotEqual("trade-prices", Best("trade price", Edition.Hospitality));
         Assert.NotEqual("tables", Best("open a table", Edition.Retail));
         Assert.Equal("tables", Best("open a table", Edition.Hospitality));
     }

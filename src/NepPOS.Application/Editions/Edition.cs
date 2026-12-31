@@ -12,7 +12,7 @@ public enum Edition
     /// <summary>Just selling: products, customers, gift cards, staff and reports. For a small shop or market stall.</summary>
     Lite = 1,
 
-    /// <summary>Cafés and restaurants: everything in Retail, plus tables, kitchen dockets and order numbers.</summary>
+    /// <summary>Cafés and restaurants: tables, kitchen dockets and order numbers; no lay-by or trade prices.</summary>
     Hospitality = 2
 }
 
@@ -34,6 +34,12 @@ public static class EditionRules
         "manage/hospitality"
     };
 
+    /// <summary>Manage pages only a Retail till shows (shop features a café doesn't use).</summary>
+    private static readonly HashSet<string> RetailOnly = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "manage/laybys"
+    };
+
     public static IReadOnlyList<Edition> All { get; } = new[] { Edition.Lite, Edition.Retail, Edition.Hospitality };
 
     public static string Label(Edition edition) => edition switch
@@ -46,7 +52,7 @@ public static class EditionRules
     public static string Describe(Edition edition) => edition switch
     {
         Edition.Lite => "Just selling: products, customers, gift cards, staff and reports. Fewer buttons for a small shop or stall.",
-        Edition.Hospitality => "Cafés and restaurants: everything in Retail, plus tables, kitchen and bar dockets, order numbers and tips.",
+        Edition.Hospitality => "Cafés and restaurants: tables, kitchen and bar dockets (Manage → Hospitality), order numbers, tips and split bills. No lay-by or trade prices.",
         _ => "Shops and groceries: stock, suppliers, promotions, accounts, lay-by and trade prices."
     };
 
@@ -57,13 +63,15 @@ public static class EditionRules
             return true;
         if (HospitalityOnly.Contains(href) && edition != Edition.Hospitality)
             return false;
+        if (RetailOnly.Contains(href) && edition != Edition.Retail)
+            return false;
         return edition != Edition.Lite || !NotInLite.Contains(href);
     }
 
-    /// <summary>Lay-by and trade prices: shops, not Lite.</summary>
-    public static bool HasLayby(Edition edition) => edition != Edition.Lite;
+    /// <summary>Lay-by and trade prices: shops only (not Lite, and not cafés and restaurants).</summary>
+    public static bool HasLayby(Edition edition) => edition == Edition.Retail;
 
-    public static bool HasTradePrices(Edition edition) => edition != Edition.Lite;
+    public static bool HasTradePrices(Edition edition) => edition == Edition.Retail;
 
     /// <summary>Tables, kitchen dockets, order numbers and tips.</summary>
     public static bool HasHospitality(Edition edition) => edition == Edition.Hospitality;

@@ -31,5 +31,15 @@ public class EditionTests
         Assert.False(EditionRules.HasLayby(Edition.Lite));
         Assert.False(EditionRules.HasTradePrices(Edition.Lite));
         Assert.True(EditionRules.HasLayby(Edition.Retail));
+        Assert.True(EditionRules.HasTradePrices(Edition.Retail));
+    }
+
+    [Fact]
+    public void Hospitality_has_no_layby_or_trade_prices()
+    {
+        Assert.False(EditionRules.HasLayby(Edition.Hospitality));
+        Assert.False(EditionRules.HasTradePrices(Edition.Hospitality));
+        Assert.False(EditionRules.Shows(Edition.Hospitality, "manage/laybys"));
+        Assert.True(EditionRules.Shows(Edition.Retail, "manage/laybys"));
     }
 }

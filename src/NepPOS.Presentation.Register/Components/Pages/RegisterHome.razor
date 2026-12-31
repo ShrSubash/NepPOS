@@ -1111,6 +1111,9 @@
 
     private async Task OpenTablesAsync()
     {
+        // A table order on the screen is kept open on its table first, so any table can be picked.
+        if (!await SaveTableAsync())
+            return;
         Held = await HeldSales.ListAsync();
         HeldCount = Held.Count;
         OpenTables = Held
@@ -1149,15 +1152,30 @@
             : $"{HospitalityRules.TableLabel(table)}: add the items, then tap 🔔 Send.";
     }
 
-    /// <summary>Prints what the kitchen and bar don't have yet, and keeps the table open (held) until it's paid.</summary>
+    /// <summary>
+    /// Prints what the kitchen and bar don't have yet. The order stays on the screen: Charge to pay now, or 🍽 Tables
+    /// to keep the table open and serve someone else (it's saved to its table then).
+    /// </summary>
     private async Task SendTableAsync()
     {
         if (CurrentTable is not { } table || CartLines.Count == 0) return;
         var label = HospitalityRules.TableLabel(table);
         var printed = await PrintNewItemsAsync(label);
+        ScanNote = printed.Length == 0
+            ? $"Nothing new for the kitchen on {label}. Charge to pay now, or 🍽 Tables to keep it open."
+            : $"{label} sent ({printed}). Charge to pay now, or 🍽 Tables to keep it open for later.";
+    }
+
+    /// <summary>The table order on the screen goes back to its table (held), so the screen is free.</summary>
+    private async Task<bool> SaveTableAsync()
+    {
+        if (CurrentTable is not { } table || CartLines.Count == 0)
+            return true;
+        var label = HospitalityRules.TableLabel(table);
         if (!await HoldCurrentAsync(label))
-            return;
-        ScanNote = printed.Length == 0 ? $"{label} saved. Nothing new for the kitchen." : $"{label} sent: {printed}. The table stays open until it's paid.";
+            return false;
+        ScanNote = $"{label} is kept open. Tap it in 🍽 Tables to add more or pay.";
+        return true;
     }
 
     /// <summary>Paid: dockets for anything not sent yet (a counter order gets its number), once per sale.</summary>
