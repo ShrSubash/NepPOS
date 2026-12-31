@@ -158,6 +158,9 @@ public sealed record RegisterSettings
 
     /// <summary>Quote and invoice settings: how to pay, footers, how long quotes stand.</summary>
     public NepPOS.Application.Billing.BillingSettings Billing { get; init; } = new();
+
+    /// <summary>Lay-by deposit, weeks and cancellation fee (Manage → Payment types).</summary>
+    public Laybys.LaybySettings Laybys { get; init; } = new();
 }
 
 /// <summary>A second screen that faces the customer: what they're buying, the total and their change.</summary>

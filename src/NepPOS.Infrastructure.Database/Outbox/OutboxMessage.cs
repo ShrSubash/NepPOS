@@ -196,6 +196,20 @@ public sealed class OutboxMessage
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }
 
+    /// <summary>The <c>layby.changed</c> event: the lay-by as it is now, with every payment (the store's other registers).</summary>
+    public static OutboxMessage LaybyChanged(Layby layby, IEnumerable<LaybyPayment> payments, string storeId, string registerId)
+    {
+        ArgumentNullException.ThrowIfNull(layby);
+        ArgumentNullException.ThrowIfNull(payments);
+        var payload = new LaybyChangedV1(layby.Id, layby.Number, layby.CustomerId, layby.CustomerName, layby.Phone, layby.LinesJson,
+            layby.Total, layby.DueDate, layby.Status.ToString(), layby.Note, layby.EmployeeName, layby.CompletedSaleId,
+            DateTime.SpecifyKind(layby.CreatedUtc, DateTimeKind.Utc), DateTime.SpecifyKind(layby.UpdatedUtc, DateTimeKind.Utc),
+            payments.Select(p => new LaybyPaymentV1(p.Id, p.Amount, DateTime.SpecifyKind(p.AtUtc, DateTimeKind.Utc), p.SaleId,
+                p.InvoiceNumber, p.EmployeeName, p.Where)).ToList());
+        return new OutboxMessage(SyncEventTypes.LaybyChanged, LaybyChangedV1.Version,
+            storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
+    }
+
     /// <summary>The <c>customer.changed</c> event: the whole customer as it is now (shared with every register).</summary>
     public static OutboxMessage CustomerChanged(Customer customer, string storeId, string registerId)
     {

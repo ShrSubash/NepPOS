@@ -1,0 +1,239 @@
+@using NepPOS.Application.Hardware
+@using NepPOS.Application.Laybys
+@using NepPOS.Domain.Entities
+@inject ILaybyService Laybys
+@inject ILocalHardwareService Hardware
+@inject IRegisterSettingsStore SettingsStore
+
+@*
+    Lay-by from the sale screen. With items on the sale: start one (customer, deposit, due date). Otherwise find one by
+    number, name or phone, then take a payment, collect it (pays what's left and takes the items) or cancel it.
+    The money always goes through the normal Charge / Refund screen, so cash, card and EFTPOS all work.
+*@
+<div class="rd-overlay">
+    <div class="rd-shell lb-shell">
+        <div class="rd-head">
+            <h2>Lay-by</h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+        </div>
+
+        @if (_message is not null)
+        {
+            <div class="rd-msg @(_isError ? "error" : "")">@_message</div>
+        }
+
+        @if (CanStart && _open is null)
+        {
+            <section class="lb-card">
+                <h3>Start a lay-by for the items on this sale</h3>
+                @if (string.IsNullOrWhiteSpace(CustomerName))
+                {
+                    <p class="rd-msg error">Put the customer on the sale first (＋ Add customer): a lay-by needs their name and phone.</p>
+                }
+                else
+                {
+                    <div class="lb-facts">
+                        <span>Customer <strong>@CustomerName</strong></span>
+                        <span>Total <strong>@CartTotal.ToString("C")</strong></span>
+                        <span>Minimum deposit <strong>@LaybyRules.MinDeposit(CartTotal, Settings).ToString("C")</strong></span>
+                    </div>
+                    <div class="lb-row">
+                        <label>Deposit now ($)<input type="number" min="0" step="0.05" @bind="_deposit" /></label>
+                        <label>Pay off by<input type="date" @bind="_due" /></label>
+                    </div>
+                    <label>Note (optional)<input @bind="_note" maxlength="200" placeholder="Size 10, keep in the back room" /></label>
+                    <div class="lb-actions">
+                        <button class="rd-btn primary" disabled="@_busy" @onclick="StartAsync">Start lay-by and take @(_deposit.ToString("C"))</button>
+                    </div>
+                    <p class="rd-muted">The items are kept aside; stock comes off when they're collected. Cancelling refunds what was paid@(Settings.CancellationFee > 0 ? $" less a {Settings.CancellationFee:C} fee" : "").</p>
+                }
+            </section>
+        }
+
+        @if (_open is { } view)
+        {
+            var layby = view.Layby;
+            <section class="lb-card">
+                <h3>@layby.Number · @layby.CustomerName <span class="lb-status @layby.Status.ToString().ToLowerInvariant()">@StatusText(view)</span></h3>
+                <div class="lb-facts">
+                    <span>Total <strong>@layby.Total.ToString("C")</strong></span>
+                    <span>Paid <strong>@layby.Paid.ToString("C")</strong></span>
+                    <span>Left <strong>@view.Balance.ToString("C")</strong></span>
+                    @if (layby.DueDate is { } due)
+                    {
+                        <span>Due <strong>@due.ToString("d MMM yyyy")</strong></span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(layby.Phone))
+                    {
+                        <span>Phone <strong>@layby.Phone</strong></span>
+                    }
+                </div>
+                <table class="lb-table">
+                    @foreach (var item in view.Lines)
+                    {
+                        <tr><td>@item.Quantity × @item.Name</td><td class="num">@item.Total.ToString("C")</td></tr>
+                    }
+                </table>
+                @if (view.Payments.Count > 0)
+                {
+                    <table class="lb-table lb-pay">
+                        @foreach (var p in view.Payments)
+                        {
+                            <tr><td>@p.AtUtc.ToLocalTime().ToString("d MMM yyyy h:mm tt") · @p.EmployeeName</td><td class="num">@p.Amount.ToString("C")</td></tr>
+                        }
+                    </table>
+                }
+
+                @if (layby.Status == LaybyStatus.Open)
+                {
+                    <div class="lb-row">
+                        <label>Payment ($)<input type="number" min="0" step="0.05" @bind="_payment" /></label>
+                        <button class="rd-btn" disabled="@(_busy || view.Balance <= 0)" @onclick="() => PayAsync(view)">Take payment</button>
+                    </div>
+                    <div class="lb-actions">
+                        <button class="rd-btn primary" disabled="@(_busy || !CartEmpty || layby.Paid <= 0)" @onclick="() => OnCollect.InvokeAsync(view)">
+                            Collect @(view.Balance > 0 ? $"(pay the last {view.Balance:C})" : "(paid in full)")
+                        </button>
+                        <button class="rd-btn" disabled="@(_busy || !CartEmpty)" @onclick="() => OnCancelLayby.InvokeAsync(view)">
+                            Cancel lay-by @(layby.Paid > 0 ? $"(refund {LaybyRules.Refund(layby.Paid, Settings):C})" : "")
+                        </button>
+                        <button class="rd-btn" disabled="@_busy" @onclick="() => PrintAsync(view)">🖨 Print slip</button>
+                    </div>
+                    @if (!CartEmpty)
+                    {
+                        <p class="rd-muted">Finish or void the sale on the screen to collect or cancel.</p>
+                    }
+                    else if (layby.Paid <= 0)
+                    {
+                        <p class="rd-muted">Nothing paid yet: take a payment first, or cancel it.</p>
+                    }
+                }
+                else
+                {
+                    <div class="lb-actions"><button class="rd-btn" disabled="@_busy" @onclick="() => PrintAsync(view)">🖨 Print slip</button></div>
+                }
+                <button class="rd-chip" @onclick="() => _open = null">← All lay-bys</button>
+            </section>
+        }
+        else
+        {
+            <section class="lb-card">
+                <h3>Find a lay-by</h3>
+                <form class="rd-find" @onsubmit="SearchAsync">
+                    <input @bind="_term" placeholder="LB- number, name or phone" autocomplete="off" />
+                    <button class="rd-btn" type="submit">Find</button>
+                </form>
+                <label class="lb-check"><input type="checkbox" @bind="_all" @bind:after="SearchAsync" /> Show collected and cancelled too</label>
+                @if (_found.Count == 0)
+                {
+                    <p class="rd-muted">No lay-bys@(_all ? "" : " open").</p>
+                }
+                else
+                {
+                    <div class="lb-list">
+                        @foreach (var l in _found)
+                        {
+                            var id = l.Id;
+                            <button class="lb-item" @onclick="() => OpenAsync(id)">
+                                <span><strong>@l.Number</strong> · @l.CustomerName</span>
+                                <span class="rd-muted">@l.Status · paid @l.Paid.ToString("C") of @l.Total.ToString("C")@(l.Status == LaybyStatus.Open && l.DueDate is { } d && d < Today ? " · OVERDUE" : "")</span>
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>The items on the sale can become a lay-by (only goods, nothing else).</summary>
+    [Parameter] public bool CanStart { get; set; }
+
+    /// <summary>Nothing on the sale yet: needed to collect or cancel (they make a sale of their own).</summary>
+    [Parameter] public bool CartEmpty { get; set; }
+
+    [Parameter] public decimal CartTotal { get; set; }
+    [Parameter] public string? CustomerName { get; set; }
+    [Parameter, EditorRequired] public LaybySettings Settings { get; set; } = new();
+
+    /// <summary>Start it: the deposit, the due date and a note. The sale screen saves it and puts the deposit on the sale.</summary>
+    [Parameter] public EventCallback<(decimal Deposit, DateOnly Due, string? Note)> OnStart { get; set; }
+
+    [Parameter] public EventCallback<(LaybyView View, decimal Amount)> OnPay { get; set; }
+    [Parameter] public EventCallback<LaybyView> OnCollect { get; set; }
+    [Parameter] public EventCallback<LaybyView> OnCancelLayby { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    private decimal _deposit;
+    private DateOnly _due;
+    private string? _note;
+    private decimal _payment;
+    private string _term = "";
+    private bool _all;
+    private bool _busy;
+    private string? _message;
+    private bool _isError;
+    private IReadOnlyList<Layby> _found = Array.Empty<Layby>();
+    private LaybyView? _open;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _deposit = LaybyRules.MinDeposit(CartTotal, Settings);
+        _due = LaybyRules.DefaultDue(Today, Settings);
+        await SearchAsync();
+    }
+
+    private static string StatusText(LaybyView view) =>
+        view.IsOverdue(Today) ? "Overdue" : view.Layby.Status.ToString();
+
+    private async Task SearchAsync() => _found = await Laybys.SearchAsync(_term, openOnly: !_all);
+
+    private async Task OpenAsync(Guid id)
+    {
+        _open = await Laybys.GetAsync(id);
+        _payment = _open?.Balance ?? 0;
+        _message = null;
+    }
+
+    private async Task StartAsync()
+    {
+        if (LaybyRules.DepositProblem(_deposit, CartTotal, Settings) is { } problem)
+        {
+            (_message, _isError) = (problem, true);
+            return;
+        }
+        if (_due < Today)
+        {
+            (_message, _isError) = ("The pay-off date is in the past.", true);
+            return;
+        }
+        _busy = true;
+        try { await OnStart.InvokeAsync((_deposit, _due, _note)); }
+        finally { _busy = false; }
+    }
+
+    private async Task PayAsync(LaybyView view)
+    {
+        if (LaybyRules.PaymentProblem(_payment, view.Balance) is { } problem)
+        {
+            (_message, _isError) = (problem, true);
+            return;
+        }
+        await OnPay.InvokeAsync((view, _payment));
+    }
+
+    private async Task PrintAsync(LaybyView view)
+    {
+        _busy = true;
+        try
+        {
+            var settings = SettingsStore.Load();
+            var result = await Hardware.PrintReceiptAsync(ReceiptBuilder.BuildLaybySlip(view, settings.Store, settings.Printer.LineWidth, DateTime.Now));
+            (_message, _isError) = result.Succeeded ? ("Slip printed.", false) : (result.Message ?? "The slip didn't print.", true);
+        }
+        finally { _busy = false; }
+    }
+}

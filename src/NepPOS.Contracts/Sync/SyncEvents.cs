@@ -51,6 +51,9 @@ public static class SyncEventTypes
     /// <summary>A staff member was added or edited (name, role, PIN). Payload: <see cref="StaffChangedV1"/>. Shared with the store's other registers.</summary>
     public const string StaffChanged = "staff.changed";
 
+    /// <summary>A lay-by was started, paid on, collected or cancelled. Payload: <see cref="LaybyChangedV1"/>. Same store only.</summary>
+    public const string LaybyChanged = "layby.changed";
+
     /// <summary>
     /// Events Head Office passes on to the owner's other registers (GET /api/v1/sync/shared), so customers,
     /// accounts, gift cards, website orders and transfers are the same at every store, and products, stock
@@ -59,11 +62,11 @@ public static class SyncEventTypes
     public static readonly IReadOnlyList<string> Shared = new[]
     {
         CustomerChanged, GiftCardMoved, AccountEntry, OrderStatus, TransferSent, TransferReceived,
-        ProductChanged, StockChanged, StaffChanged, PointsMoved, ModifierChanged
+        ProductChanged, StockChanged, StaffChanged, PointsMoved, ModifierChanged, LaybyChanged
     };
 
     /// <summary>Shared events a register applies only when they come from its own store (each store has its own products, stock and staff).</summary>
-    public static readonly IReadOnlyList<string> SameStoreOnly = new[] { ProductChanged, StockChanged, StaffChanged, ModifierChanged };
+    public static readonly IReadOnlyList<string> SameStoreOnly = new[] { ProductChanged, StockChanged, StaffChanged, ModifierChanged, LaybyChanged };
 }
 
 /// <summary>
@@ -451,3 +454,30 @@ public sealed record CategoriesChangedV1(IReadOnlyList<string> Names)
             .Take(MaxNames)
             .ToList();
 }
+
+/// <summary>
+/// Version 1 of <c>layby.changed</c>: the lay-by as it is now, with every payment. The newest <c>UpdatedUtc</c> wins for
+/// its details; payments are only ever added (matched by id), so two registers taking payments never lose one.
+/// <c>Status</c> is "Open", "Completed" or "Cancelled".
+/// </summary>
+public sealed record LaybyChangedV1(
+    Guid Id,
+    string Number,
+    Guid? CustomerId,
+    string CustomerName,
+    string? Phone,
+    string LinesJson,
+    decimal Total,
+    DateOnly? DueDate,
+    string Status,
+    string? Note,
+    string? EmployeeName,
+    Guid? CompletedSaleId,
+    DateTime CreatedUtc,
+    DateTime UpdatedUtc,
+    IReadOnlyList<LaybyPaymentV1> Payments)
+{
+    public const int Version = 1;
+}
+
+public sealed record LaybyPaymentV1(Guid Id, decimal Amount, DateTime AtUtc, Guid? SaleId, long? InvoiceNumber, string? EmployeeName, string Where);

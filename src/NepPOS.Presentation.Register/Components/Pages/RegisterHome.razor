@@ -14,6 +14,8 @@
 @using NepPOS.Application.Customers
 @using NepPOS.Application.Promotions
 @using NepPOS.Application.Modifiers
+@using NepPOS.Application.Laybys
+@using NepPOS.Application.Editions
 @using System.Text.Json
 @using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
@@ -307,6 +309,10 @@
                     {
                         <button class="fn-btn fn-secondary" @onclick="NoSaleAsync" disabled="@Paying">No sale</button>
                     }
+                    @if (EditionRules.HasLayby(Settings.Edition))
+                    {
+                        <button class="fn-btn fn-secondary" @onclick="() => ShowLayby = true" disabled="@Paying">🧾 Lay-by</button>
+                    }
                     <button class="fn-btn fn-secondary" disabled="@(Paying || (CartLines.Count == 0 && HeldCount == 0))" @onclick="HoldOrRecallAsync">
                         @(CartLines.Count == 0 && HeldCount > 0 ? $"Recall ({HeldCount})" : HeldCount > 0 ? $"Hold · {HeldCount} held" : "Hold")
                     </button>
@@ -369,6 +375,14 @@
     @if (ApprovalFor is { } approval)
     {
         <ManagerApprovalDialog What="@approval.What" OnApproved="ApprovedAsync" OnClose="() => ApprovalFor = null" />
+    }
+
+    @if (ShowLayby)
+    {
+        <LaybyDialog CanStart="CartIsGoodsOnly" CartEmpty="@(CartLines.Count == 0)" CartTotal="GrandTotal"
+                     CustomerName="@SaleCustomer?.Name" Settings="Settings.Laybys"
+                     OnStart="StartLaybyAsync" OnPay="PayLayby" OnCollect="CollectLayby" OnCancelLayby="CancelLaybyAsync"
+                     OnClose="() => ShowLayby = false" />
     }
 
     @if (PendingAge is { } age)
@@ -569,14 +583,14 @@
         foreach (var line in CartLines.Where(l => IsGoods(l) && l.ManualDiscount > 0))
             result[line.Key] = (Math.Min(line.ManualDiscount, line.Total), line.ManualReason ?? "Discount");
 
-        var promoLines = CartLines.Where(l => IsGoods(l) && l.ManualDiscount == 0)
+        var promoLines = CartLines.Where(l => IsGoods(l) && l.ManualDiscount == 0 && !l.FromLayby)
             .Select(l => new PromoLine(l.Key, l.ProductId, l.Category, l.UnitPrice, l.Quantity));
         foreach (var promo in PromotionEngine.Apply(promoLines, ActivePromotions, DateTime.Now))
             result[promo.Key] = (promo.Amount, promo.Reason);
 
         // The customer's own discount (Manage → Customers), on every item without another discount.
         if (SaleCustomer is { DiscountPercent: > 0 } member)
-            foreach (var line in CartLines.Where(l => IsGoods(l) && !l.IsReturn && l.GiftCardCode is null && !result.ContainsKey(l.Key)))
+            foreach (var line in CartLines.Where(l => IsGoods(l) && !l.IsReturn && l.GiftCardCode is null && !l.FromLayby && !result.ContainsKey(l.Key)))
                 if (CustomerDiscount.Amount(line.Total, member.DiscountPercent) is var off && off > 0)
                     result[line.Key] = (off, CustomerDiscount.Reason(member.DiscountPercent));
 
@@ -781,7 +795,7 @@
         ScanNote = $"{recalled.Label} is back on the screen.";
     }
 
-    private static bool IsGoods(CartLine l) => !l.IsReturn && l.GiftCardCode is null && l.Sku != AccountPayment.Sku;
+    private static bool IsGoods(CartLine l) => !l.IsReturn && l.GiftCardCode is null && l.Sku != AccountPayment.Sku && l.Category != LaybyRules.Category;
 
     /// <summary>Negative when more comes back than is bought: a refund.</summary>
     private decimal GrandTotal => CartLines.Sum(l => l.Total) - DiscountTotal + SurchargeAmount;
@@ -806,7 +820,7 @@
     private bool SurchargeOff;   // taken off this sale (automatic surcharge)
     private bool SurchargeOn;    // added to this sale (when the cashier adds it)
     private (string Name, decimal Percent)? SurchargeRule => SurchargeCalculator.For(DateOnly.FromDateTime(DateTime.Now), Settings.Surcharges);
-    private bool SurchargeApplies => SurchargeRule is not null && GoodsTotal > 0 && (Settings.Surcharges.Automatic ? !SurchargeOff : SurchargeOn);
+    private bool SurchargeApplies => SurchargeRule is not null && GoodsTotal > 0 && !CartLines.Any(l => l.FromLayby) && (Settings.Surcharges.Automatic ? !SurchargeOff : SurchargeOn);
     private decimal SurchargeAmount => SurchargeApplies ? SurchargeCalculator.Amount(GoodsTotal, SurchargeRule!.Value.Percent) : 0;
 
     [Inject] private IGiftCardService GiftCards { get; set; } = default!;
@@ -1025,6 +1039,135 @@
     {
         foreach (var line in CartLines.Where(l => l.RetailPrice is not null && !l.PriceChanged && !l.IsReturn))
             line.UnitPrice = IsTrade && line.TradeUnitPrice is { } trade ? trade : line.RetailPrice!.Value;
+    }
+
+    // ---- lay-by ----
+
+    private bool ShowLayby;
+    [Inject] private ILaybyService Laybys { get; set; } = default!;
+
+    /// <summary>Only goods on the sale (no returns, gift cards, payments or another lay-by): they can become a lay-by.</summary>
+    private bool CartIsGoodsOnly => CartLines.Count > 0 && GrandTotal > 0 && CartLines.All(l => IsGoods(l) && !l.FromLayby);
+
+    /// <summary>The items on the sale become a lay-by; the sale is replaced by its deposit, paid like any sale.</summary>
+    private async Task StartLaybyAsync((decimal Deposit, DateOnly Due, string? Note) start)
+    {
+        if (SaleCustomer is not { } customer || !CartIsGoodsOnly) return;
+        if (LaybyRules.DepositProblem(start.Deposit, GrandTotal, Settings.Laybys) is { } problem)
+        {
+            ScanError = problem;
+            return;
+        }
+        var discounts = LineDiscounts();
+        var lines = CartLines.Select(l => new LaybyLine(l.Sku, l.Name, l.Quantity, l.UnitPrice,
+            discounts.TryGetValue(l.Key, out var d) ? d.Amount : 0, l.GstRate, l.Category, l.ProductId, l.PackUnits)).ToList();
+        try
+        {
+            var layby = await Laybys.CreateAsync(new LaybyDraft(customer.Id, customer.Name, customer.Phone, lines, start.Due, start.Note,
+                Session.Employee?.FullName));
+            CartLines.Clear();
+            (SaleDiscount, SaleDiscountReason) = (0, null);
+            (SurchargeOff, SurchargeOn) = (false, false);
+            AddLaybyLine(layby.Number, $"Lay-by {layby.Number} deposit", start.Deposit, isReturn: false);
+            ShowLayby = false;
+            ScanNote = $"Lay-by {layby.Number} started: {layby.Total:C}, due {start.Due:d MMM}. Charge the {start.Deposit:C} deposit now.";
+            await Journal.WriteAsync(JournalEventType.Layby, $"Lay-by {layby.Number} started for {customer.Name}: {layby.Total:C} by {Session.Employee?.FullName}",
+                amount: layby.Total);
+        }
+        catch (InvalidOperationException ex)
+        {
+            ScanError = ex.Message;
+        }
+    }
+
+    private void PayLayby((LaybyView View, decimal Amount) pay)
+    {
+        var number = pay.View.Layby.Number;
+        if (CartLines.Any(l => l.Sku == number))
+        {
+            ScanError = $"{number} is already on this sale.";
+            return;
+        }
+        AddLaybyLine(number, $"Lay-by {number} payment", pay.Amount, isReturn: false);
+        ShowLayby = false;
+        ScanNote = $"{pay.Amount:C} off {number}: {pay.View.Balance - pay.Amount:C} left after this. Charge it now.";
+    }
+
+    /// <summary>The items go on the sale at the agreed price, less what's been paid: the sale charges what's left.</summary>
+    private void CollectLayby(LaybyView view)
+    {
+        if (CartLines.Count > 0 || view.Layby.Paid <= 0) return;
+        var number = view.Layby.Number;
+        var i = 0;
+        foreach (var item in view.Lines)
+        {
+            CartLines.Add(new CartLine
+            {
+                Key = $"LB:{number}:{i++}", Sku = item.Sku, Name = item.Name, UnitPrice = item.UnitPrice, PackUnits = Math.Max(1, item.PackUnits),
+                Quantity = item.Quantity, GstRate = item.GstRate, Category = item.Category, ProductId = item.ProductId,
+                ManualDiscount = item.Discount, ManualReason = item.Discount > 0 ? "Lay-by price" : null,
+                FromLayby = true, MaxQuantity = item.Quantity
+            });
+        }
+        AddLaybyLine(number, $"Lay-by {number}: paid so far", view.Layby.Paid, isReturn: true);
+        if (view.Layby.CustomerId is { } id)
+            _ = PutCustomerOnAsync(id);
+        ShowLayby = false;
+        ScanNote = view.Balance > 0
+            ? $"Collecting {number}: {view.Balance:C} left to pay. Charge it, then hand over the items."
+            : $"Collecting {number}: paid in full. Tap Complete, then hand over the items.";
+    }
+
+    /// <summary>Cancels a lay-by (a manager approves): refunds what was paid less the fee, through the Refund screen.</summary>
+    private Task CancelLaybyAsync(LaybyView view) =>
+        WithManagerAsync($"Cancel lay-by {view.Layby.Number}", Session.Employee?.Role < EmployeeRole.Manager, async approver =>
+        {
+            if (CartLines.Count > 0) return;
+            var number = view.Layby.Number;
+            var refund = LaybyRules.Refund(view.Layby.Paid, Settings.Laybys);
+            ShowLayby = false;
+            try
+            {
+                if (refund <= 0)
+                {
+                    await Laybys.CancelWithoutRefundAsync(view.Layby.Id, Session.Employee?.FullName);
+                    ScanNote = $"Lay-by {number} cancelled. Put the items back on the shelf.";
+                }
+                else
+                {
+                    AddLaybyLine(number, $"Lay-by {number} cancelled: refund", refund, isReturn: true);
+                    ScanNote = $"Refund {refund:C} for {number}, then put the items back on the shelf.";
+                }
+                await Journal.WriteAsync(JournalEventType.Layby, $"Lay-by {number} cancelled (refund {refund:C}) by {Session.Employee?.FullName}{By(approver)}",
+                    amount: refund);
+            }
+            catch (InvalidOperationException ex)
+            {
+                ScanError = ex.Message;
+            }
+        });
+
+    private void AddLaybyLine(string number, string name, decimal amount, bool isReturn)
+    {
+        if (CartLines.Count == 0 && !Licence.CanStartSale)
+        {
+            ScanError = Licence.Current.Headline;
+            return;
+        }
+        CartLines.Add(new CartLine
+        {
+            Key = $"L:{number}:{(isReturn ? "out" : "in")}", Sku = number, Name = name, UnitPrice = amount, PackUnits = 1, Quantity = 1,
+            GstRate = 0m, Category = LaybyRules.Category, IsReturn = isReturn, MaxQuantity = 1
+        });
+    }
+
+    private async Task PutCustomerOnAsync(Guid id)
+    {
+        if (await Customers.GetAsync(id) is { } customer)
+        {
+            SaleCustomer = customer;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     // ---- age check (18+ items) ----
@@ -1509,7 +1652,7 @@
     [JSInvokable]
     public async Task OnScanned(string code)
     {
-        if (string.IsNullOrWhiteSpace(code) || Paying || ShowReturn || ShowGiftCard || ShowRecall || ShowCustomer || ApprovalFor is not null
+        if (string.IsNullOrWhiteSpace(code) || Paying || ShowReturn || ShowGiftCard || ShowRecall || ShowCustomer || ShowLayby || PendingAge is not null || ApprovalFor is not null
             || DiscountFor is not null || UnknownBarcode is not null || Keyboard.IsVisible)
             return;
         await InvokeAsync(async () =>
@@ -1580,6 +1723,9 @@
         /// them when a trade customer is put on or taken off. Null on other lines (packs, labels, returns…).</summary>
         public decimal? RetailPrice { get; init; }
         public decimal? TradeUnitPrice { get; init; }
+
+        /// <summary>An item from a lay-by being collected: its price and discount were agreed when it started.</summary>
+        public bool FromLayby { get; init; }
 
         /// <summary>The price was changed by hand on this sale: a customer change leaves it alone.</summary>
         public bool PriceChanged { get; set; }

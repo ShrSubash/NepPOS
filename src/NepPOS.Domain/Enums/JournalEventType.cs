@@ -73,5 +73,8 @@ public enum JournalEventType
     SmsSent,
 
     /// <summary>An 18+ item: the cashier confirmed the customer's age, or didn't sell it.</summary>
-    AgeChecked
+    AgeChecked,
+
+    /// <summary>A lay-by was started or cancelled (payments and collection are on their sales).</summary>
+    Layby
 }

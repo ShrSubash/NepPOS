@@ -45,6 +45,7 @@ public sealed class SaleTransactionRepository : ISaleTransactionRepository
             await TakeStockAsync(saleTransaction, cancellationToken);
             await new GiftCardLedger(_dbContext).ApplyAsync(saleTransaction, cancellationToken);
             await new AccountLedger(_dbContext).ApplyAsync(saleTransaction, cancellationToken);
+            await new LaybyLedger(_dbContext).ApplyAsync(saleTransaction, cancellationToken);
             await new LoyaltyLedger(_dbContext, _settings?.Load().Loyalty ?? new NepPOS.Application.Loyalty.LoyaltySettings())
                 .ApplyAsync(saleTransaction, cancellationToken);
         }

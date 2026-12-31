@@ -36,6 +36,7 @@ public static class ManageNav
             new ManageItem("Journal", "Every sale, void, refund and drawer open", "manage/journal", "book"),
             new ManageItem("Payment types", "Tenders, gift cards, store credit and return rules", "manage/payment-types", "wallet"),
             new ManageItem("Gift cards & credit", "Balances and history of every card", "manage/gift-cards", "card"),
+            new ManageItem("Lay-bys", "Open lay-bys, what's paid and what's overdue", "manage/laybys", "clipboard"),
         }),
         new ManageSection("Customers", new[]
         {
