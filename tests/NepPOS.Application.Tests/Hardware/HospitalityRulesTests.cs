@@ -88,4 +88,20 @@ public class HospitalityRulesTests
         Assert.Equal(6.75m, HospitalityRules.TipPercent(45m, 15m));
         Assert.Equal(0m, HospitalityRules.TipPercent(0m, 10m));
     }
+
+    [Fact]
+    public void Without_a_bar_printer_drinks_go_to_the_kitchen()
+    {
+        var kitchenOnly = new HospitalitySettings { KitchenPrinter = "Kitchen", BarDepartments = "Coffee" };
+        Assert.Equal(DocketStation.Kitchen, HospitalityRules.StationFor("Coffee", kitchenOnly));
+    }
+
+    [Fact]
+    public void The_till_says_why_nothing_printed()
+    {
+        Assert.Contains("No kitchen printer", HospitalityRules.WhyNothingPrints(new[] { "Food" }, new HospitalitySettings())!);
+        var foodOnly = Cafe with { KitchenDepartments = "Food" };
+        Assert.Contains("Cakes", HospitalityRules.WhyNothingPrints(new[] { "Cakes" }, foodOnly)!);
+        Assert.Null(HospitalityRules.WhyNothingPrints(new[] { "Food" }, foodOnly));
+    }
 }

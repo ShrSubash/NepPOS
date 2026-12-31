@@ -471,9 +471,10 @@
     "keywords": ["table", "dine in", "open table", "table order", "send to kitchen", "tab"],
     "steps": [
       "Tap **🍽 Tables** and tap a free table.",
-      "Add the items, then tap **🔔 Send**: the dockets print and the order stays on the screen.",
-      "Paying now? Tap **Charge**. Paying later? Tap **🍽 Tables**: the table is kept open (red).",
-      "To add more or pay later, tap the red table in 🍽 Tables."
+      "Add the items, then tap **🔔 Send to kitchen**: the docket prints and the order stays on the screen.",
+      "Paying now? Tap **Charge**. Paying later? Tap **🍽 Tables → 💾 Keep open**: the table turns red.",
+      "To add more or pay, tap the red table in 🍽 Tables. Close only looks; it never puts an order on hold.",
+      "After paying, the table shows amber (paid, still seated). Tap **✓ Clear** when they leave: it's free (white) again."
     ] },
 
   { "id": "kitchen", "title": "Kitchen and bar dockets", "who": "manager", "edition": "hospitality",
@@ -482,7 +483,7 @@
       "**⚙ Manage → Hospitality**: choose the kitchen printer (and the bar printer).",
       "List the bar departments (e.g. Coffee, Drinks); the rest go to the kitchen.",
       "Tap **🖨 Test kitchen docket**, then Save.",
-      "Counter orders print when paid; table orders when you tap 🔔 Send (and anything new when paid)."
+      "Counter orders print when they're paid; table orders when you tap 🔔 Send to kitchen (anything new prints when paid)."
     ],
     "href": "manage/hospitality" },
 
@@ -490,7 +491,7 @@
     "keywords": ["order number", "call order", "order ready", "takeaway number", "number on screen"],
     "steps": [
       "Counter orders get a number (1–100) on the receipt and the docket.",
-      "When it's ready tap **📣 Call** and tap its number.",
+      "When it's ready tap **📣 Order ready** and tap its number.",
       "\"Order 23 is ready\" shows on the customer display for a minute."
     ] },
 

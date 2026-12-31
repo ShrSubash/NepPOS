@@ -49,3 +49,7 @@
 .am-each { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 1.15rem; }
 .am-actions { display: flex; gap: 10px; }
 .am-actions .rd-btn { flex: 1; }
+.tb-keep { align-self: flex-start; min-height: 60px; font-size: 1.05rem; }
+.tb-cell { display: flex; flex-direction: column; gap: 4px; }
+.tb-table.paid { border-color: #d99a00; background: #fff6e0; }
+.tb-clear { min-height: 44px; border-radius: 10px; border: 1px solid #d99a00; background: #fff; font-weight: 700; color: #8a5a00; cursor: pointer; }

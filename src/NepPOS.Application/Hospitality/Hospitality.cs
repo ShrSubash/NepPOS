@@ -69,15 +69,29 @@ public static class HospitalityRules
         var department = (category ?? "").Trim();
         if (string.Equals(department, TipCategory, StringComparison.OrdinalIgnoreCase))
             return DocketStation.None;
-        var bar = Lines(settings.BarDepartments);
-        if (settings.BarPrinter.Length > 0 && bar.Contains(department, StringComparer.OrdinalIgnoreCase))
+        // Bar departments only count when there's a bar printer; without one, everything goes to the kitchen.
+        var bar = settings.BarPrinter.Length > 0 ? Lines(settings.BarDepartments) : Array.Empty<string>();
+        if (bar.Contains(department, StringComparer.OrdinalIgnoreCase))
             return DocketStation.Bar;
         if (settings.KitchenPrinter.Length == 0)
             return DocketStation.None;
         var kitchen = Lines(settings.KitchenDepartments);
         if (kitchen.Count == 0)
-            return bar.Contains(department, StringComparer.OrdinalIgnoreCase) ? DocketStation.None : DocketStation.Kitchen;
+            return DocketStation.Kitchen;
         return kitchen.Contains(department, StringComparer.OrdinalIgnoreCase) ? DocketStation.Kitchen : DocketStation.None;
+    }
+
+    /// <summary>Why nothing on this order would print, or null when something does.</summary>
+    public static string? WhyNothingPrints(IEnumerable<string?> categories, HospitalitySettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings.KitchenPrinter.Length == 0 && settings.BarPrinter.Length == 0)
+            return "No kitchen printer is set up: ⚙ Manage → Hospitality → Kitchen printer.";
+        var list = categories.ToList();
+        if (list.Count == 0 || list.Any(c => StationFor(c, settings) != DocketStation.None))
+            return null;
+        var departments = string.Join(", ", list.Select(c => string.IsNullOrWhiteSpace(c) ? "(no department)" : c!.Trim()).Distinct());
+        return $"Nothing printed: {departments} isn't in the kitchen or bar departments (⚙ Manage → Hospitality).";
     }
 
     public static string PrinterFor(DocketStation station, HospitalitySettings settings) => station switch
