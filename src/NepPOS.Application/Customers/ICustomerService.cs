@@ -18,7 +18,8 @@ public sealed record CustomerInput(
     decimal CreditLimit,
     int TermsDays,
     bool IsActive = true,
-    bool? SmsOffers = null);
+    bool? SmsOffers = null,
+    decimal? DiscountPercent = null);
 
 /// <summary>A customer's account: every line, newest first, and how overdue it is.</summary>
 public sealed record CustomerStatement(Customer Customer, IReadOnlyList<CustomerAccountEntry> Entries, Ageing Ageing);

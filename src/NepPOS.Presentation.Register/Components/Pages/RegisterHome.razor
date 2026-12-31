@@ -201,6 +201,10 @@
                             {
                                 <small>⭐ @onSale.LoyaltyPoints.ToString("N0") pts</small>
                             }
+                            @if (onSale.DiscountPercent > 0)
+                            {
+                                <small>@onSale.DiscountPercent.ToString("0.##")% off</small>
+                            }
                         </button>
                         <button class="chip-x" aria-label="Take the customer off" @onclick="RemoveCustomer" disabled="@Paying">✕</button>
                     </span>
@@ -536,6 +540,12 @@
             .Select(l => new PromoLine(l.Key, l.ProductId, l.Category, l.UnitPrice, l.Quantity));
         foreach (var promo in PromotionEngine.Apply(promoLines, ActivePromotions, DateTime.Now))
             result[promo.Key] = (promo.Amount, promo.Reason);
+
+        // The customer's own discount (Manage → Customers), on every item without another discount.
+        if (SaleCustomer is { DiscountPercent: > 0 } member)
+            foreach (var line in CartLines.Where(l => IsGoods(l) && !l.IsReturn && l.GiftCardCode is null && !result.ContainsKey(l.Key)))
+                if (CustomerDiscount.Amount(line.Total, member.DiscountPercent) is var off && off > 0)
+                    result[line.Key] = (off, CustomerDiscount.Reason(member.DiscountPercent));
 
         if (SaleDiscount > 0)
         {
@@ -1078,9 +1088,10 @@
         SaleCustomer = customer;
         ShowCustomer = false;
         ScanError = null;
-        ScanNote = customer.IsAccount
+        ScanNote = (customer.IsAccount
             ? $"{customer.Name} is on this sale (account: owes {customer.Balance:C})."
-            : $"{customer.Name} is on this sale.";
+            : $"{customer.Name} is on this sale.")
+            + (customer.DiscountPercent > 0 ? $" Their {customer.DiscountPercent:0.##}% discount is on." : "");
     }
 
     private void RemoveCustomer()

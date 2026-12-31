@@ -350,6 +350,8 @@ public sealed class SharedDataStore : ISharedDataStore
         customer.IsActive = c.IsActive;
         if (c.SmsOffers is { } sms)
             customer.SmsOffers = sms;   // null: a website sign-up or an older register, which doesn't say
+        if (c.DiscountPercent is { } percent)
+            customer.DiscountPercent = NepPOS.Application.Customers.CustomerDiscount.Clamp(percent);
         customer.UpdatedUtc = updated;
         return true;
     }

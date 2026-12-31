@@ -69,6 +69,15 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
         return await SendAsync<FoundSaleResponse?>(message, cancellationToken, notFoundIsNull: true);
     }
 
+    public async Task<CustomerSalesResponse?> GetCustomerSalesAsync(HeadOfficeConnection connection, Guid customerId, DateTimeOffset fromUtc,
+        DateTimeOffset toUtc, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var message = Authorised(connection, HttpMethod.Get,
+            $"api/v1/sync/customers/{customerId}/sales?from={Uri.EscapeDataString(fromUtc.ToString("O"))}&to={Uri.EscapeDataString(toUtc.ToString("O"))}");
+        return await SendAsync<CustomerSalesResponse?>(message, cancellationToken, notFoundIsNull: true);
+    }
+
     public async Task<IReadOnlyList<NepPOS.Contracts.Orders.WebOrderStatusV1>> GetOrderStatusesAsync(HeadOfficeConnection connection,
         IReadOnlyList<Guid> orderIds, CancellationToken cancellationToken = default)
     {

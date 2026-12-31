@@ -471,6 +471,81 @@ public static class ReceiptBuilder
     }
 
     /// <summary>
+    /// A customer's card for the receipt printer: the shop, their name, their discount, and their code as a barcode to
+    /// scan at the till (it puts them on the sale). Cut it out, or keep it in a card sleeve.
+    /// </summary>
+    public static ReceiptDocument BuildCustomerCard(Domain.Entities.Customer customer, StoreProfile store, int lineWidth)
+    {
+        ArgumentNullException.ThrowIfNull(customer);
+        ArgumentNullException.ThrowIfNull(store);
+        if (string.IsNullOrWhiteSpace(customer.Code))
+            throw new InvalidOperationException("Save the customer first: the card needs their code.");
+
+        var lines = new List<ReceiptLine>();
+        var separator = new ReceiptLine(new string('=', lineWidth));
+        lines.Add(separator);
+        if (!string.IsNullOrWhiteSpace(store.BusinessName))
+            lines.Add(new ReceiptLine(store.BusinessName.Trim(), ReceiptAlign.Center, Bold: true, Large: true));
+        lines.Add(new ReceiptLine("MEMBER CARD", ReceiptAlign.Center, Bold: true));
+        lines.Add(new ReceiptLine(""));
+        foreach (var part in Wrap(customer.Name, lineWidth))
+            lines.Add(new ReceiptLine(part, ReceiptAlign.Center, Bold: true, Large: true));
+        if (customer.DiscountPercent > 0)
+            lines.Add(new ReceiptLine($"{customer.DiscountPercent:0.##}% off every visit", ReceiptAlign.Center));
+        lines.Add(new ReceiptLine(""));
+        lines.Add(new ReceiptLine(customer.Code, ReceiptAlign.Center, Barcode: true));
+        lines.Add(new ReceiptLine("Show this card at the till", ReceiptAlign.Center));
+        lines.Add(separator);
+        return new ReceiptDocument(lineWidth, lines);
+    }
+
+    /// <summary>
+    /// A customer's purchases in a period for the receipt printer: totals, a row per week, month or year, and the
+    /// items they bought most. For a customer who asks "how much have I spent?".
+    /// </summary>
+    public static ReceiptDocument BuildCustomerSummary(Domain.Entities.Customer customer, string periodLabel, Customers.HistorySummary summary,
+        StoreProfile store, int lineWidth, DateTime printedLocal)
+    {
+        ArgumentNullException.ThrowIfNull(customer);
+        ArgumentNullException.ThrowIfNull(summary);
+        ArgumentNullException.ThrowIfNull(store);
+
+        var lines = new List<ReceiptLine>();
+        var separator = new ReceiptLine(new string('-', lineWidth));
+        if (!string.IsNullOrWhiteSpace(store.BusinessName))
+            lines.Add(new ReceiptLine(store.BusinessName.Trim(), ReceiptAlign.Center, Bold: true));
+        lines.Add(new ReceiptLine("PURCHASE SUMMARY", ReceiptAlign.Center, Bold: true, Large: true));
+        foreach (var part in Wrap($"{customer.Name} ({customer.Code})", lineWidth))
+            lines.Add(new ReceiptLine(part, ReceiptAlign.Center));
+        lines.Add(new ReceiptLine(periodLabel, ReceiptAlign.Center));
+        lines.Add(separator);
+        lines.Add(TwoColumn("Spent", summary.Spent.ToString("C", Au), lineWidth, bold: true));
+        lines.Add(TwoColumn("Visits", summary.Visits.ToString(CultureInfo.InvariantCulture), lineWidth));
+        lines.Add(TwoColumn("Average visit", summary.Average.ToString("C", Au), lineWidth));
+        lines.Add(TwoColumn("Items bought", summary.Items.ToString(CultureInfo.InvariantCulture), lineWidth));
+        if (summary.LastVisit is { } last)
+            lines.Add(TwoColumn("Last visit", last.ToLocalTime().ToString("d MMM yyyy", Au), lineWidth));
+        if (summary.ByPeriod.Count > 0)
+        {
+            lines.Add(separator);
+            foreach (var row in summary.ByPeriod.Take(24))
+                lines.Add(TwoColumn($"{row.Period} ({row.Visits})", row.Spent.ToString("C", Au), lineWidth));
+        }
+        if (summary.TopItems.Count > 0)
+        {
+            lines.Add(separator);
+            lines.Add(new ReceiptLine("MOST BOUGHT", Bold: true));
+            foreach (var item in summary.TopItems)
+                lines.Add(TwoColumn($"{item.Quantity} x {Fit(item.Name, lineWidth - 16)}", item.Total.ToString("C", Au), lineWidth));
+        }
+        lines.Add(separator);
+        lines.Add(new ReceiptLine("Printed " + printedLocal.ToString("d MMM yyyy h:mm tt", Au), ReceiptAlign.Center));
+        return new ReceiptDocument(lineWidth, lines);
+    }
+
+    private static string Fit(string text, int width) => text.Length <= width ? text : text[..Math.Max(1, width - 1)] + ".";
+
+    /// <summary>
     /// A customer's account statement for the receipt printer: the latest lines with a running balance, how much is
     /// overdue, and the amount due, with their customer code as a barcode.
     /// </summary>

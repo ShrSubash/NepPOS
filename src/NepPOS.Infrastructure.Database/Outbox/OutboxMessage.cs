@@ -200,7 +200,7 @@ public sealed class OutboxMessage
         ArgumentNullException.ThrowIfNull(customer);
         var payload = new CustomerChangedV1(customer.Id, customer.Code, customer.Name, customer.Phone, customer.Email,
             customer.Company, customer.Abn, customer.Address, customer.Notes, customer.IsAccount, customer.CreditLimit,
-            customer.TermsDays, customer.IsActive, customer.CreatedUtc, customer.UpdatedUtc, customer.SmsOffers);
+            customer.TermsDays, customer.IsActive, customer.CreatedUtc, customer.UpdatedUtc, customer.SmsOffers, customer.DiscountPercent);
         return new OutboxMessage(SyncEventTypes.CustomerChanged, CustomerChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }

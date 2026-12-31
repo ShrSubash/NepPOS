@@ -70,6 +70,10 @@ public interface IHeadOfficeClient
     Task<FoundSaleResponse?> FindSaleAsync(HeadOfficeConnection connection, string registerPart, long invoiceNumber,
         CancellationToken cancellationToken = default) => Task.FromResult<FoundSaleResponse?>(null);
 
+    /// <summary>A customer's sales on every register of the business in a time (GET /api/v1/sync/customers/{id}/sales).</summary>
+    Task<CustomerSalesResponse?> GetCustomerSalesAsync(HeadOfficeConnection connection, Guid customerId, DateTimeOffset fromUtc,
+        DateTimeOffset toUtc, CancellationToken cancellationToken = default) => Task.FromResult<CustomerSalesResponse?>(null);
+
     /// <summary>Where these website orders are now at Head Office (only those moved on from Placed): POST /api/v1/sync/orders/statuses.</summary>
     Task<IReadOnlyList<NepPOS.Contracts.Orders.WebOrderStatusV1>> GetOrderStatusesAsync(HeadOfficeConnection connection, IReadOnlyList<Guid> orderIds,
         CancellationToken cancellationToken = default) =>

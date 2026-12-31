@@ -23,6 +23,7 @@ public static class RegisterEndpoints
         signedIn.MapGet("/sync/shared", SharedAsync);
         signedIn.MapGet("/sync/stores", StoresAsync);
         signedIn.MapGet("/sync/sales/find", FindSaleAsync);
+        signedIn.MapGet("/sync/customers/{id:guid}/sales", CustomerSalesAsync);
         signedIn.MapPost("/sync/orders/statuses", OrderStatusesAsync);
         signedIn.MapProductImageUpload();
     }
@@ -37,6 +38,46 @@ public static class RegisterEndpoints
     /// it can be returned on another register; with what has come back from it so far on every register. A receipt
     /// number used at more than one store (each store has its own REG-001) is taken from the caller's store first.
     /// </summary>
+    /// <summary>
+    /// A customer's sales and refunds on every register of the owner's business from <paramref name="from"/> to
+    /// <paramref name="to"/> (at most two years at a time), newest first, for their purchase history on the register.
+    /// </summary>
+    internal static async Task<IResult> CustomerSalesAsync(Guid id, DateTimeOffset? from, DateTimeOffset? to, HttpContext http,
+        HeadOfficeDbContext db, CancellationToken ct)
+    {
+        const int Cap = 2000;
+        var caller = RegisterIdentity.From(http.User);
+        var end = (to ?? DateTimeOffset.UtcNow).UtcDateTime;
+        var start = (from ?? end.AddYears(-1)).UtcDateTime;
+        if (id == Guid.Empty || start > end || end - start > TimeSpan.FromDays(366 * 2 + 1))
+            return Results.BadRequest(new { error = "Give a customer and at most two years." });
+
+        var marker = $"\"customerId\":\"{id}\"";
+        var rows = await db.ReceivedEvents.AsNoTracking()
+            .Where(e => e.TenantId == caller.TenantId && e.Type == SyncEventTypes.SaleCompleted
+                        && e.OccurredAtUtc >= start && e.OccurredAtUtc <= end && e.Payload.Contains(marker))
+            .OrderByDescending(e => e.OccurredAtUtc)
+            .Take(Cap + 1)
+            .Select(e => new { e.StoreId, e.RegisterId, e.Payload })
+            .ToListAsync(ct);
+        var storeCodes = await db.Stores.AsNoTracking().Where(s => s.TenantId == caller.TenantId).ToDictionaryAsync(s => s.Id, s => s.StoreCode, ct);
+        var registerCodes = await db.Registers.AsNoTracking().Where(r => r.TenantId == caller.TenantId).ToDictionaryAsync(r => r.Id, r => r.RegisterCode, ct);
+        var sales = rows.Take(Cap)
+            .Select(r => (Row: r, Sale: ReadSale(r.Payload)))
+            .Where(x => x.Sale is { } s && s.CustomerId == id)
+            .Select(x => new CustomerSaleV1(x.Sale!.SaleId, x.Sale.InvoiceNumber, x.Sale.CreatedAtUtc,
+                storeCodes.GetValueOrDefault(x.Row.StoreId, ""), registerCodes.GetValueOrDefault(x.Row.RegisterId, ""),
+                x.Sale.Total, x.Sale.Lines))
+            .ToList();
+        return Results.Ok(new CustomerSalesResponse(sales, rows.Count > Cap));
+
+        static SaleCompletedV1? ReadSale(string json)
+        {
+            try { return JsonSerializer.Deserialize<SaleCompletedV1>(json, SyncJson.Options); }
+            catch (JsonException) { return null; }
+        }
+    }
+
     internal static async Task<IResult> FindSaleAsync(string? register, long? invoice, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
     {
         var caller = RegisterIdentity.From(http.User);

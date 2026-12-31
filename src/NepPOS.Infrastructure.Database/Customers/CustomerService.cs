@@ -104,6 +104,8 @@ public sealed class CustomerService : ICustomerService
         customer.IsActive = input.IsActive;
         if (input.SmsOffers is { } sms)
             customer.SmsOffers = sms;
+        if (input.DiscountPercent is { } percent)
+            customer.DiscountPercent = CustomerDiscount.Clamp(percent);
         customer.UpdatedUtc = now;
 
         _db.OutboxMessages.Add(OutboxMessage.CustomerChanged(customer, _terminal.StoreId, _terminal.RegisterId));
