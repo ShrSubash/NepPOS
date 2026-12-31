@@ -7,19 +7,19 @@
             <h2>🍽 Tables</h2>
             <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
         </div>
-        @if (CanKeepOpen && Current is { } current)
+        @if (CanKeepOpen && Current is { } onScreen)
         {
-            <button class="rd-btn primary tb-keep" @onclick="() => OnKeepOpen.InvokeAsync()">💾 Keep Table @current open (pay later)</button>
+            <button class="rd-btn primary tb-keep" @onclick="() => OnKeepOpen.InvokeAsync()">💾 Keep Table @onScreen open (pay later)</button>
         }
         <div class="tb-grid">
             @foreach (var table in Tables)
             {
                 var t = table;
                 var open = Open.TryGetValue(t, out var held) ? held : null;
-                var current = string.Equals(Current, t, StringComparison.OrdinalIgnoreCase);
-                var paidAt = open is null && !current && Paid.TryGetValue(t, out var at) ? at : (DateTime?)null;
+                var isCurrent = string.Equals(Current, t, StringComparison.OrdinalIgnoreCase);
+                var paidAt = open is null && !isCurrent && Paid.TryGetValue(t, out var at) ? at : (DateTime?)null;
                 <div class="tb-cell">
-                    <button class="tb-table @(open is not null || current ? "busy" : paidAt is not null ? "paid" : "") @(current ? "current" : "")"
+                    <button class="tb-table @(open is not null || isCurrent ? "busy" : paidAt is not null ? "paid" : "") @(isCurrent ? "current" : "")"
                             @onclick="() => OnPick.InvokeAsync(t)">
                         <strong>@t</strong>
                         @if (open is not null)
@@ -27,7 +27,7 @@
                             <span>@open.Total.ToString("C")</span>
                             <small>to pay · @Minutes(open.HeldUtc) min</small>
                         }
-                        else if (current)
+                        else if (isCurrent)
                         {
                             <small>on the screen</small>
                         }
