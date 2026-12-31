@@ -1,0 +1,32 @@
+@* Hospitality: "Order 23 is ready" on the customer display. Recent order numbers are one tap; any other can be typed. *@
+<div class="rd-overlay">
+    <div class="rd-shell am-shell">
+        <div class="rd-head">
+            <h2>📣 Call an order</h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+        </div>
+        @if (Recent.Count > 0)
+        {
+            <div class="am-quick">
+                @foreach (var n in Recent.Take(12))
+                {
+                    var number = n;
+                    <button @onclick="() => OnCall.InvokeAsync(number)">@number</button>
+                }
+            </div>
+        }
+        <input class="am-input" type="number" min="1" max="100" @bind="_number" placeholder="Order number" />
+        <div class="am-actions"><button class="rd-btn primary" disabled="@(_number is null or < 1 or > 100)" @onclick="() => OnCall.InvokeAsync(_number!.Value)">Call order @_number</button></div>
+        <p class="rd-muted">It shows on the customer display for a minute.</p>
+    </div>
+</div>
+
+@code {
+    /// <summary>Newest first: the order numbers of this till's latest counter sales.</summary>
+    [Parameter] public IReadOnlyList<int> Recent { get; set; } = Array.Empty<int>();
+
+    [Parameter] public EventCallback<int> OnCall { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private int? _number;
+}

@@ -204,3 +204,8 @@
 .cd-ad-bar { padding-right: 18vw; }
 
 .cd-points { margin-top: .6rem; font-size: 1.4rem; font-weight: 600; color: #b8860b; }
+
+/* Hospitality: an order called from the till, over everything. */
+.cd-called { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1vh; background: rgba(0, 56, 147, 0.94); color: #fff; font-size: 6vh; font-weight: 600; }
+.cd-called strong { font-size: 30vh; line-height: 1; }

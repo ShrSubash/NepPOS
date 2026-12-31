@@ -205,6 +205,9 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                         .HasPrecision(18, 2)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly?>("Birthday")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -254,6 +257,9 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("TermsDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("TradePrices")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedUtc")
@@ -493,6 +499,109 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                     b.ToTable("JournalEntries");
                 });
 
+            modelBuilder.Entity("NepPOS.Domain.Entities.Layby", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CompletedSaleId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmployeeName")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LinesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Paid")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Total")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("Laybys");
+                });
+
+            modelBuilder.Entity("NepPOS.Domain.Entities.LaybyPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmployeeName")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("InvoiceNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("LaybyId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Where")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LaybyId");
+
+                    b.ToTable("LaybyPayments");
+                });
+
             modelBuilder.Entity("NepPOS.Domain.Entities.LoyaltyMovement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -578,6 +687,9 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AgeRestricted")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Barcode")
                         .HasColumnType("TEXT");
 
@@ -638,6 +750,9 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                         .HasColumnType("INTEGER");
 
                     b.Property<Guid>("SyncId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("TradePrice")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -1820,6 +1935,15 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                     b.HasOne("NepPOS.Domain.Entities.GiftCard", null)
                         .WithMany("Movements")
                         .HasForeignKey("GiftCardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NepPOS.Domain.Entities.LaybyPayment", b =>
+                {
+                    b.HasOne("NepPOS.Domain.Entities.Layby", null)
+                        .WithMany()
+                        .HasForeignKey("LaybyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -67,6 +67,14 @@ else
                     Managers are also needed for: a return without a receipt (store credit otherwise), and cash back for a sale paid by card.
                 </p>
             </section>
+
+            <section class="card">
+                <h2>Lay-by <span class="hint">🧾 Lay-by on the sale screen (Retail and Hospitality editions)</span></h2>
+                <label>Smallest deposit (% of the total) <input type="number" min="0" max="90" step="5" @bind="LaybyDeposit" /></label>
+                <label>Weeks to pay it off <input type="number" min="1" max="52" @bind="LaybyWeeks" /></label>
+                <label>Cancellation fee ($, kept from what they paid) <input type="number" min="0" step="1" @bind="LaybyFee" /></label>
+                <span class="field-note">Australian Consumer Law: tell the customer the lay-by terms (and any fee) in writing. The lay-by slip shows what's paid, what's left and the due date.</span>
+            </section>
         </div>
     </div>
 }
@@ -80,6 +88,9 @@ else
     private int ReturnDays;
     private decimal RefundLimit;
     private string ReceiptNote = "";
+    private decimal LaybyDeposit = 10m;
+    private int LaybyWeeks = 8;
+    private decimal LaybyFee;
     private string? Message;
     private bool IsError;
 
@@ -90,6 +101,7 @@ else
         (Accounts, OverdueNeedsManager) = (settings.PaymentTypes.Accounts, settings.PaymentTypes.OverdueAccountsNeedManager);
         Others = settings.PaymentTypes.Others.Select(o => new OtherRow { Name = o.Name, OpensDrawer = o.OpensDrawer, NeedsReference = o.NeedsReference }).ToList();
         (ReturnDays, RefundLimit, ReceiptNote) = (settings.Returns.ReturnDays, settings.Returns.CashierRefundLimit, settings.Returns.ReceiptNote);
+        (LaybyDeposit, LaybyWeeks, LaybyFee) = (settings.Laybys.MinDepositPercent, settings.Laybys.Weeks, settings.Laybys.CancellationFee);
     }
 
     private async Task SaveAsync()
@@ -100,6 +112,7 @@ else
         { Show("Cash and EFTPOS are already there.", true); return; }
         if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count) { Show("Two payment types have the same name.", true); return; }
         if (ReturnDays is < 0 or > 365 || RefundLimit < 0) { Show("Check the return days and the refund limit.", true); return; }
+        if (LaybyDeposit is < 0 or > 90 || LaybyWeeks is < 1 or > 52 || LaybyFee < 0) { Show("Lay-by: deposit 0–90%, 1–52 weeks, and a fee of $0 or more.", true); return; }
 
         try
         {
@@ -114,7 +127,8 @@ else
                     OverdueAccountsNeedManager = OverdueNeedsManager,
                     Others = Others.Select(o => new OtherTender(o.Name.Trim(), o.OpensDrawer, o.NeedsReference)).ToList()
                 },
-                Returns = new ReturnSettings { ReturnDays = ReturnDays, CashierRefundLimit = RefundLimit, ReceiptNote = ReceiptNote.Trim() }
+                Returns = new ReturnSettings { ReturnDays = ReturnDays, CashierRefundLimit = RefundLimit, ReceiptNote = ReceiptNote.Trim() },
+                Laybys = new NepPOS.Application.Laybys.LaybySettings { MinDepositPercent = LaybyDeposit, Weeks = LaybyWeeks, CancellationFee = LaybyFee }
             });
             await Journal.WriteAsync(JournalEventType.SettingsChanged,
                 $"Payment types saved: gift cards {(GiftCards ? "on" : "off")}, store credit {(StoreCredit ? "on" : "off")}, " +

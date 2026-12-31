@@ -62,6 +62,19 @@ public sealed class CustomerService : ICustomerService
             .OrderBy(c => c.Name)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Customer>> BirthdaysAsync(int month, CancellationToken cancellationToken = default)
+    {
+        if (month is < 1 or > 12)
+            return Array.Empty<Customer>();
+        // Few customers give a birthday: load those, and pick the month here (simple on every database).
+        var known = await _db.Customers.AsNoTracking()
+            .Where(c => c.IsActive && c.Birthday != null)
+            .ToListAsync(cancellationToken);
+        return known.Where(c => c.Birthday!.Value.Month == month)
+            .OrderBy(c => c.Birthday!.Value.Day).ThenBy(c => c.Name)
+            .ToList();
+    }
+
     public async Task<Customer> SaveAsync(CustomerInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -106,6 +119,16 @@ public sealed class CustomerService : ICustomerService
             customer.SmsOffers = sms;
         if (input.DiscountPercent is { } percent)
             customer.DiscountPercent = CustomerDiscount.Clamp(percent);
+        if (input.Birthday is { } birthday)
+        {
+            if (!CustomerBirthday.IsValid(birthday, DateOnly.FromDateTime(DateTime.Now)))
+                throw new InvalidOperationException("That birthday doesn't look right.");
+            customer.Birthday = birthday;
+        }
+        else if (input.ClearBirthday)
+            customer.Birthday = null;
+        if (input.TradePrices is { } trade)
+            customer.TradePrices = trade;
         customer.UpdatedUtc = now;
 
         _db.OutboxMessages.Add(OutboxMessage.CustomerChanged(customer, _terminal.StoreId, _terminal.RegisterId));

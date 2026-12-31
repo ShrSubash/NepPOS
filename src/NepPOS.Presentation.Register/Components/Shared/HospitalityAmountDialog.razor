@@ -1,0 +1,63 @@
+@using NepPOS.Application.Hospitality
+
+@*
+    Hospitality helpers on one small window: a tip (10, 15, 20 % or an amount) or splitting the bill
+    (how much each person pays; take each payment on the Charge screen).
+*@
+<div class="rd-overlay">
+    <div class="rd-shell am-shell">
+        <div class="rd-head">
+            <h2>@(Split ? "Split the bill" : "Add a tip")</h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+        </div>
+
+        @if (Split)
+        {
+            <div class="am-quick">
+                @foreach (var n in new[] { 2, 3, 4, 5, 6, 7, 8, 10 })
+                {
+                    var people = n;
+                    <button class="@(_people == people ? "on" : "")" @onclick="() => _people = people">@people</button>
+                }
+            </div>
+            <div class="am-each">
+                @{ var shares = HospitalityRules.Split(Total, _people); }
+                <span>@Total.ToString("C") between @_people: <strong>@shares[^1].ToString("C") each</strong></span>
+                @if (shares[0] != shares[^1])
+                {
+                    <span class="rd-muted">The first pays @shares[0].ToString("C") so it adds up.</span>
+                }
+                <span class="rd-muted">On the Charge screen type each person's amount, then Card or Cash, until it's all paid.</span>
+            </div>
+            <div class="am-actions"><button class="rd-btn primary" @onclick="() => OnSplit.InvokeAsync(_people)">Charge it</button></div>
+        }
+        else
+        {
+            <div class="am-quick">
+                @foreach (var percent in new[] { 10m, 15m, 20m })
+                {
+                    var p = percent;
+                    <button @onclick="() => _amount = HospitalityRules.TipPercent(Total, p)">@p.ToString("0")%</button>
+                }
+                <button @onclick="() => _amount = 0">None</button>
+            </div>
+            <input class="am-input" type="number" min="0" step="0.5" @bind="_amount" placeholder="Tip ($)" />
+            <div class="am-actions"><button class="rd-btn primary" disabled="@(_amount <= 0)" @onclick="() => OnTip.InvokeAsync(_amount)">Add @_amount.ToString("C") tip</button></div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>True = split the bill; false = add a tip.</summary>
+    [Parameter] public bool Split { get; set; }
+
+    /// <summary>The bill: what the tip is worked out on, or what's split.</summary>
+    [Parameter] public decimal Total { get; set; }
+
+    [Parameter] public EventCallback<decimal> OnTip { get; set; }
+    [Parameter] public EventCallback<int> OnSplit { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private decimal _amount;
+    private int _people = 2;
+}

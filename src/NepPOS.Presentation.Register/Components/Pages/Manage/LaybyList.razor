@@ -1,0 +1,115 @@
+@page "/manage/laybys"
+@layout ManageLayout
+@using NepPOS.Application.Hardware
+@using NepPOS.Application.Laybys
+@using NepPOS.Domain.Entities
+@inject ILaybyService LaybyService
+@inject ILocalHardwareService Hardware
+@inject IRegisterSettingsStore SettingsStore
+
+@* Every lay-by of this store: what's open, paid and overdue. Payments, collecting and cancelling are on the sale screen (🧾 Lay-by). *@
+<div class="settings-shell">
+    <div class="settings-topbar">
+        <span class="brand-text">Lay-bys</span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <div class="msg @(IsError ? "error" : "")">@Message</div>
+    }
+
+    <div class="settings-body cu-body">
+        <section class="card @(Open is null ? "wide" : "")">
+            <form class="pt-row" @onsubmit="LoadAsync">
+                <input @bind="Search" placeholder="LB- number, name or phone" />
+                <button class="chip" type="submit">Search</button>
+            </form>
+            <div class="pt-row">
+                <label class="check"><input type="checkbox" @bind="ShowAll" @bind:after="LoadAsync" /> Show collected and cancelled too</label>
+            </div>
+            <p class="field-note">
+                Open: @List.Count(l => l.Status == LaybyStatus.Open) · still to collect @List.Where(l => l.Status == LaybyStatus.Open).Sum(l => l.Total - l.Paid).ToString("C")
+                · held as deposits @List.Where(l => l.Status == LaybyStatus.Open).Sum(l => l.Paid).ToString("C")
+            </p>
+            @if (List.Count == 0)
+            {
+                <p class="field-note">No lay-bys yet. Put the items on a sale, add the customer, then tap 🧾 Lay-by.</p>
+            }
+            else
+            {
+                <table class="gc-table">
+                    <thead><tr><th>Lay-by</th><th>Due</th><th class="num">Paid</th><th class="num">Left</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in List)
+                        {
+                            var id = l.Id;
+                            var overdue = l.Status == LaybyStatus.Open && l.DueDate is { } d && d < Today;
+                            <tr class="@(Open?.Layby.Id == l.Id ? "on" : "")" @onclick="() => OpenAsync(id)">
+                                <td><strong>@l.CustomerName</strong><div class="sub">@l.Number <span class="lb-tag @l.Status.ToString().ToLowerInvariant()">@l.Status</span></div></td>
+                                <td class="@(overdue ? "lb-overdue" : "")">@(l.DueDate?.ToString("d MMM yyyy") ?? "")@(overdue ? " · overdue" : "")</td>
+                                <td class="num">@l.Paid.ToString("C")</td>
+                                <td class="num">@(l.Status == LaybyStatus.Open ? (l.Total - l.Paid).ToString("C") : "")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+
+        @if (Open is { } view)
+        {
+            <section class="card">
+                <h2>@view.Layby.Number <span class="hint">@view.Layby.CustomerName @view.Layby.Phone</span></h2>
+                <table class="gc-table">
+                    @foreach (var item in view.Lines)
+                    {
+                        <tr><td>@item.Quantity × @item.Name</td><td class="num">@item.Total.ToString("C")</td></tr>
+                    }
+                    <tr><td><strong>Total</strong></td><td class="num"><strong>@view.Layby.Total.ToString("C")</strong></td></tr>
+                </table>
+                <h3>Payments</h3>
+                @if (view.Payments.Count == 0)
+                {
+                    <p class="field-note">Nothing paid yet.</p>
+                }
+                else
+                {
+                    <table class="gc-table">
+                        @foreach (var p in view.Payments)
+                        {
+                            <tr><td>@p.AtUtc.ToLocalTime().ToString("d MMM yyyy h:mm tt")<div class="sub">@p.Where · @p.EmployeeName@(p.InvoiceNumber is { } inv ? $" · invoice {inv}" : "")</div></td><td class="num">@p.Amount.ToString("C")</td></tr>
+                        }
+                    </table>
+                }
+                <p class="field-note">Paid @view.Layby.Paid.ToString("C") · left @view.Balance.ToString("C")@(string.IsNullOrWhiteSpace(view.Layby.Note) ? "" : " · " + view.Layby.Note)</p>
+                <div class="test-row">
+                    <button class="save-btn" @onclick="() => PrintAsync(view)">🖨 Print slip</button>
+                    <button class="chip" @onclick="() => Open = null">Close</button>
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+    private IReadOnlyList<Layby> List = Array.Empty<Layby>();
+    private LaybyView? Open;
+    private string Search = "";
+    private bool ShowAll;
+    private string? Message;
+    private bool IsError;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => List = await LaybyService.SearchAsync(Search, openOnly: !ShowAll, take: 300);
+
+    private async Task OpenAsync(Guid id) => Open = await LaybyService.GetAsync(id);
+
+    private async Task PrintAsync(LaybyView view)
+    {
+        var settings = SettingsStore.Load();
+        var result = await Hardware.PrintReceiptAsync(ReceiptBuilder.BuildLaybySlip(view, settings.Store, settings.Printer.LineWidth, DateTime.Now));
+        (Message, IsError) = result.Succeeded ? ("Slip printed.", false) : (result.Message ?? "The slip didn't print.", true);
+    }
+}

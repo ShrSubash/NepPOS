@@ -19,7 +19,9 @@ public static class ReceiptBuilder
     private static readonly CultureInfo Au = CultureInfo.GetCultureInfo("en-AU");
 
     /// <param name="receiptNote">Printed under the barcode (e.g. "Keep this receipt for returns and exchanges").</param>
-    public static ReceiptDocument Build(SaleTransaction sale, StoreProfile store, int lineWidth, bool reprint = false, string? receiptNote = null)
+    /// <param name="orderHeading">"Order 23" or "Table 5" (Hospitality), printed large at the top. Null = none.</param>
+    public static ReceiptDocument Build(SaleTransaction sale, StoreProfile store, int lineWidth, bool reprint = false, string? receiptNote = null,
+        string? orderHeading = null)
     {
         ArgumentNullException.ThrowIfNull(sale);
         ArgumentNullException.ThrowIfNull(store);
@@ -30,6 +32,12 @@ public static class ReceiptBuilder
 
         var lines = new List<ReceiptLine>();
         var separator = new ReceiptLine(new string('-', lineWidth));
+
+        if (!string.IsNullOrWhiteSpace(orderHeading))
+        {
+            lines.Add(new ReceiptLine(orderHeading.Trim().ToUpperInvariant(), ReceiptAlign.Center, Bold: true, Large: true));
+            lines.Add(separator);
+        }
 
         // ---- seller ----
         if (!string.IsNullOrWhiteSpace(store.BusinessName))
@@ -496,6 +504,49 @@ public static class ReceiptBuilder
         lines.Add(new ReceiptLine(customer.Code, ReceiptAlign.Center, Barcode: true));
         lines.Add(new ReceiptLine("Show this card at the till", ReceiptAlign.Center));
         lines.Add(separator);
+        return new ReceiptDocument(lineWidth, lines);
+    }
+
+    /// <summary>
+    /// A lay-by slip for the customer (and one to keep with the goods): the number as a barcode, the items, what's been
+    /// paid and what's left, and when it's due.
+    /// </summary>
+    public static ReceiptDocument BuildLaybySlip(Laybys.LaybyView view, StoreProfile store, int lineWidth, DateTime printedLocal)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        ArgumentNullException.ThrowIfNull(store);
+        var layby = view.Layby;
+        var lines = new List<ReceiptLine>();
+        var separator = new ReceiptLine(new string('-', lineWidth));
+        if (!string.IsNullOrWhiteSpace(store.BusinessName))
+            lines.Add(new ReceiptLine(store.BusinessName.Trim(), ReceiptAlign.Center, Bold: true));
+        if (!string.IsNullOrWhiteSpace(store.Phone))
+            lines.Add(new ReceiptLine(store.Phone.Trim(), ReceiptAlign.Center));
+        lines.Add(new ReceiptLine(layby.Status switch
+        {
+            Domain.Entities.LaybyStatus.Completed => "LAY-BY COLLECTED",
+            Domain.Entities.LaybyStatus.Cancelled => "LAY-BY CANCELLED",
+            _ => "LAY-BY"
+        }, ReceiptAlign.Center, Bold: true, Large: true));
+        lines.Add(new ReceiptLine(layby.Number, ReceiptAlign.Center, Barcode: true));
+        lines.Add(new ReceiptLine(layby.CustomerName + (string.IsNullOrWhiteSpace(layby.Phone) ? "" : " · " + layby.Phone), ReceiptAlign.Center));
+        lines.Add(separator);
+        foreach (var item in view.Lines)
+            AddWrapped(lines, $"{item.Quantity} x {item.Name}", Money(item.Total), lineWidth);
+        lines.Add(separator);
+        lines.Add(TwoColumn("Total", Money(layby.Total), lineWidth, bold: true));
+        foreach (var payment in view.Payments.OrderBy(p => p.AtUtc))
+            lines.Add(TwoColumn((payment.Amount < 0 ? "Refunded " : "Paid ") + payment.AtUtc.ToLocalTime().ToString("d MMM yyyy", Au),
+                Money(payment.Amount), lineWidth));
+        lines.Add(TwoColumn("Paid so far", Money(layby.Paid), lineWidth));
+        if (layby.Status == Domain.Entities.LaybyStatus.Open)
+        {
+            lines.Add(TwoColumn("LEFT TO PAY", Money(view.Balance), lineWidth, bold: true));
+            if (layby.DueDate is { } due)
+                lines.Add(new ReceiptLine($"Please pay by {due.ToString("dddd d MMMM yyyy", Au)}", ReceiptAlign.Center, Bold: true));
+            lines.Add(new ReceiptLine("Bring this slip to pay or collect.", ReceiptAlign.Center));
+        }
+        lines.Add(new ReceiptLine($"Printed {printedLocal.ToString("d MMM yyyy h:mm tt", Au)}", ReceiptAlign.Center));
         return new ReceiptDocument(lineWidth, lines);
     }
 

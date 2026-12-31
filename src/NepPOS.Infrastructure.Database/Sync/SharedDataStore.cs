@@ -78,6 +78,7 @@ public sealed class SharedDataStore : ISharedDataStore
                     SyncEventTypes.StockChanged => await ApplyStockAsync(Read<StockChangedV1>(e), where, e.OccurredAtUtc, cancellationToken) ? 1 : 0,
                     SyncEventTypes.StaffChanged => await ApplyStaffAsync(Read<StaffChangedV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.ModifierChanged => await ApplyModifierAsync(Read<ModifierChangedV1>(e), cancellationToken) ? 1 : 0,
+                    SyncEventTypes.LaybyChanged => await ApplyLaybyAsync(Read<LaybyChangedV1>(e), cancellationToken) ? 1 : 0,
                     _ => 0   // a newer kind of event this version doesn't know: skip it
                 };
             }
@@ -144,6 +145,9 @@ public sealed class SharedDataStore : ISharedDataStore
         if (p.PointsPerUnit is { } points) product.PointsPerUnit = points;
         if (p.ReorderPoint is not null) product.ReorderPoint = p.ReorderPoint;
         if (p.ReorderQuantity is not null) product.ReorderQuantity = p.ReorderQuantity;
+        if (p.AgeRestricted is { } restricted) product.AgeRestricted = restricted;
+        // Sent by newer registers only, always (null = no trade price), so a removed trade price is removed here too.
+        if (p.AgeRestricted is not null) product.TradePrice = p.TradePrice is > 0 ? p.TradePrice : null;
         // A web address is the same everywhere; a file path is the other PC's file (its picture comes from Head Office instead).
         if (p.ImageUrl is { } url && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
             product.ImageUrl = Cut(url, 500);
@@ -352,8 +356,64 @@ public sealed class SharedDataStore : ISharedDataStore
             customer.SmsOffers = sms;   // null: a website sign-up or an older register, which doesn't say
         if (c.DiscountPercent is { } percent)
             customer.DiscountPercent = NepPOS.Application.Customers.CustomerDiscount.Clamp(percent);
+        if (c.Birthday is { } birthday)
+            customer.Birthday = birthday;
+        if (c.TradePrices is { } trade)
+            customer.TradePrices = trade;
         customer.UpdatedUtc = updated;
         return true;
+    }
+
+    /// <summary>
+    /// A lay-by from another register of this store: its details if this change is newer, and any payment not here
+    /// yet (payments are only ever added, so none is lost when two registers take one at once).
+    /// </summary>
+    private async Task<bool> ApplyLaybyAsync(LaybyChangedV1 l, CancellationToken cancellationToken)
+    {
+        if (l.Id == Guid.Empty || !NepPOS.Application.Laybys.LaybyRules.Looks(l.Number))
+            return false;
+        var updated = DateTime.SpecifyKind(l.UpdatedUtc, DateTimeKind.Utc);
+        var layby = _db.Laybys.Local.FirstOrDefault(x => x.Id == l.Id)
+                    ?? await _db.Laybys.FirstOrDefaultAsync(x => x.Id == l.Id, cancellationToken);
+        var changed = false;
+        if (layby is null)
+        {
+            layby = new Layby { Id = l.Id, CreatedUtc = DateTime.SpecifyKind(l.CreatedUtc, DateTimeKind.Utc) };
+            _db.Laybys.Add(layby);
+        }
+        if (layby.UpdatedUtc < updated)
+        {
+            layby.Number = l.Number.Trim().ToUpperInvariant();
+            layby.CustomerId = l.CustomerId;
+            layby.CustomerName = Cut(l.CustomerName, 200) ?? "";
+            layby.Phone = Cut(l.Phone, 30);
+            layby.LinesJson = l.LinesJson ?? "[]";
+            layby.Total = l.Total;
+            layby.DueDate = l.DueDate;
+            layby.Status = Enum.TryParse<LaybyStatus>(l.Status, true, out var status) ? status : LaybyStatus.Open;
+            layby.Note = Cut(l.Note, 500);
+            layby.EmployeeName = Cut(l.EmployeeName, 100);
+            layby.CompletedSaleId = l.CompletedSaleId;
+            layby.UpdatedUtc = updated;
+            changed = true;
+        }
+
+        var known = await _db.LaybyPayments.Where(p => p.LaybyId == l.Id).Select(p => p.Id).ToListAsync(cancellationToken);
+        known.AddRange(_db.LaybyPayments.Local.Where(p => p.LaybyId == l.Id).Select(p => p.Id));
+        foreach (var p in l.Payments ?? Array.Empty<LaybyPaymentV1>())
+        {
+            if (p.Id == Guid.Empty || known.Contains(p.Id))
+                continue;
+            _db.LaybyPayments.Add(new LaybyPayment
+            {
+                Id = p.Id, LaybyId = l.Id, Amount = p.Amount, AtUtc = DateTime.SpecifyKind(p.AtUtc, DateTimeKind.Utc),
+                SaleId = p.SaleId, InvoiceNumber = p.InvoiceNumber, EmployeeName = Cut(p.EmployeeName, 100), Where = Cut(p.Where, 100) ?? ""
+            });
+            known.Add(p.Id);
+            layby.Paid += p.Amount;
+            changed = true;
+        }
+        return changed;
     }
 
     /// <summary>A modifier group from another register of this store: added, or changed if this one is newer.</summary>

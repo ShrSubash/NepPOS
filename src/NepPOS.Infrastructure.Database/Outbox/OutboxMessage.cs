@@ -144,7 +144,9 @@ public sealed class OutboxMessage
             ImageUrl: Blank(product.ImageUrl),
             ExtraBarcodes: barcodes?.Where(b => b.VariantId is null).Select(b => b.Code).ToList(),
             PackBarcodes: barcodes?.Where(b => b.Variant is not null || b.VariantId is not null)
-                .Select(b => new PackBarcodeV1(PackKey(b, variants), b.Code)).Where(b => b.Pack is not null).ToList());
+                .Select(b => new PackBarcodeV1(PackKey(b, variants), b.Code)).Where(b => b.Pack is not null).ToList(),
+            TradePrice: product.TradePrice,
+            AgeRestricted: product.AgeRestricted);
 
         return new OutboxMessage(SyncEventTypes.ProductChanged, ProductChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
@@ -194,13 +196,28 @@ public sealed class OutboxMessage
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }
 
+    /// <summary>The <c>layby.changed</c> event: the lay-by as it is now, with every payment (the store's other registers).</summary>
+    public static OutboxMessage LaybyChanged(Layby layby, IEnumerable<LaybyPayment> payments, string storeId, string registerId)
+    {
+        ArgumentNullException.ThrowIfNull(layby);
+        ArgumentNullException.ThrowIfNull(payments);
+        var payload = new LaybyChangedV1(layby.Id, layby.Number, layby.CustomerId, layby.CustomerName, layby.Phone, layby.LinesJson,
+            layby.Total, layby.DueDate, layby.Status.ToString(), layby.Note, layby.EmployeeName, layby.CompletedSaleId,
+            DateTime.SpecifyKind(layby.CreatedUtc, DateTimeKind.Utc), DateTime.SpecifyKind(layby.UpdatedUtc, DateTimeKind.Utc),
+            payments.Select(p => new LaybyPaymentV1(p.Id, p.Amount, DateTime.SpecifyKind(p.AtUtc, DateTimeKind.Utc), p.SaleId,
+                p.InvoiceNumber, p.EmployeeName, p.Where)).ToList());
+        return new OutboxMessage(SyncEventTypes.LaybyChanged, LaybyChangedV1.Version,
+            storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
+    }
+
     /// <summary>The <c>customer.changed</c> event: the whole customer as it is now (shared with every register).</summary>
     public static OutboxMessage CustomerChanged(Customer customer, string storeId, string registerId)
     {
         ArgumentNullException.ThrowIfNull(customer);
         var payload = new CustomerChangedV1(customer.Id, customer.Code, customer.Name, customer.Phone, customer.Email,
             customer.Company, customer.Abn, customer.Address, customer.Notes, customer.IsAccount, customer.CreditLimit,
-            customer.TermsDays, customer.IsActive, customer.CreatedUtc, customer.UpdatedUtc, customer.SmsOffers, customer.DiscountPercent);
+            customer.TermsDays, customer.IsActive, customer.CreatedUtc, customer.UpdatedUtc, customer.SmsOffers, customer.DiscountPercent,
+            customer.Birthday, customer.TradePrices);
         return new OutboxMessage(SyncEventTypes.CustomerChanged, CustomerChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }

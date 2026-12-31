@@ -118,6 +118,9 @@ public sealed record PrinterSettings
 public sealed record RegisterSettings
 {
     public StoreProfile Store { get; init; } = new();
+
+    /// <summary>Lite, Retail or Hospitality (Manage → Till options): which features this till shows.</summary>
+    public Editions.Edition Edition { get; init; } = Editions.Edition.Retail;
     public PrinterSettings Printer { get; init; } = new();
 
     /// <summary>Daily backups: second folder and how long to keep them (Manage → Backups &amp; updates).</summary>
@@ -155,6 +158,12 @@ public sealed record RegisterSettings
 
     /// <summary>Quote and invoice settings: how to pay, footers, how long quotes stand.</summary>
     public NepPOS.Application.Billing.BillingSettings Billing { get; init; } = new();
+
+    /// <summary>Lay-by deposit, weeks and cancellation fee (Manage → Payment types).</summary>
+    public Laybys.LaybySettings Laybys { get; init; } = new();
+
+    /// <summary>Kitchen and bar printers, tables, order numbers and tips (Manage → Hospitality).</summary>
+    public Hospitality.HospitalitySettings Hospitality { get; init; } = new();
 }
 
 /// <summary>A second screen that faces the customer: what they're buying, the total and their change.</summary>

@@ -1,4 +1,4 @@
-@page "/customer-display"
+﻿@page "/customer-display"
 @using System.Globalization
 @using NepPOS.Application.Hardware
 @using NepPOS.Presentation.Register.Services
@@ -60,6 +60,11 @@
         case CustomerDisplayState.DisplayMode.Paid:
             <div class="cd-centre">
                 <div class="cd-thanks">Thank you!</div>
+                @if (State.OrderNumber is { } order)
+                {
+                    <div class="cd-change-label">Your order number</div>
+                    <div class="cd-change">@order</div>
+                }
                 <div class="cd-paid">Paid @State.Paid.ToString("C", Aud)</div>
                 @if (State.Change > 0)
                 {
@@ -80,6 +85,11 @@
             </div>
             break;
     }
+    }
+
+    @if (State.CalledOrder is { } called && State.CalledUntilUtc > DateTime.UtcNow)
+    {
+        <div class="cd-called"><span>Order</span><strong>@called</strong><span>is ready</span></div>
     }
 
     @if (State.Mode != CustomerDisplayState.DisplayMode.Selling)
@@ -155,6 +165,9 @@
         // While idle, show the next message every 6 seconds.
         _rotate = new Timer(_ =>
         {
+            // An order called from the till goes away by itself when its time is up.
+            if (State.CalledOrder is not null && State.CalledUntilUtc <= DateTime.UtcNow && State.CalledUntilUtc > DateTime.UtcNow.AddSeconds(-7))
+                _ = InvokeAsync(StateHasChanged);
             if (State.Mode != CustomerDisplayState.DisplayMode.Idle || Messages.Count < 2) return;
             MessageIndex++;
             _ = InvokeAsync(StateHasChanged);

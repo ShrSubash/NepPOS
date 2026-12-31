@@ -36,6 +36,7 @@ public static class ManageNav
             new ManageItem("Journal", "Every sale, void, refund and drawer open", "manage/journal", "book"),
             new ManageItem("Payment types", "Tenders, gift cards, store credit and return rules", "manage/payment-types", "wallet"),
             new ManageItem("Gift cards & credit", "Balances and history of every card", "manage/gift-cards", "card"),
+            new ManageItem("Lay-bys", "Open lay-bys, what's paid and what's overdue", "manage/laybys", "clipboard"),
         }),
         new ManageSection("Customers", new[]
         {
@@ -52,6 +53,7 @@ public static class ManageNav
         new ManageSection("Store setup", new[]
         {
             new ManageItem("Till options", "Customer display, price barcodes and email receipts", "manage/till-options", "monitor"),
+            new ManageItem("Hospitality", "Kitchen and bar dockets, tables, order numbers and tips", "manage/hospitality", "printer"),
             new ManageItem("Receipt & printer", "Store details on receipts, printer and cash drawer", "manage/receipt-settings", "printer"),
             new ManageItem("Email", "Who gets the end-of-day report by email", "manage/email", "mail"),
             new ManageItem("SMS offers", "Text an offer to customers who said yes", "manage/sms", "message"),
@@ -63,6 +65,16 @@ public static class ManageNav
             new ManageItem("Head Office", "Send sales and products to Head Office and the website", "manage/head-office", "cloud"),
         }),
     };
+
+    /// <summary>
+    /// The sections this till's edition shows (Manage → Till options → Edition): Lite hides the advanced pages,
+    /// and only Hospitality shows the café pages. Empty sections are left out.
+    /// </summary>
+    public static IReadOnlyList<ManageSection> For(NepPOS.Application.Editions.Edition edition) =>
+        Sections
+            .Select(s => new ManageSection(s.Title, s.Items.Where(i => NepPOS.Application.Editions.EditionRules.Shows(edition, i.Href)).ToList()))
+            .Where(s => s.Items.Count > 0)
+            .ToList();
 
     /// <summary>Line icons (24×24, stroke = currentColor).</summary>
     public static string Svg(string icon) =>
