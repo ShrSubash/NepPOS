@@ -25,39 +25,54 @@
 
 <div class="pos-shell">
 
+    @* Top bar: who and where only. Sale actions are on the order panel; personal ones in the menu under the name. *@
     <div class="pos-topbar">
         <div class="topbar-left">
             <img class="brand-dot" src="images/neppos-logo.svg" alt="" />
-            <span class="brand-text">NepPOS</span>
+            <div class="brand-stack">
+                <span class="brand-text">@(string.IsNullOrWhiteSpace(Settings.Store.BusinessName) ? "NepPOS" : Settings.Store.BusinessName)</span>
+                <span class="brand-sub">@Terminal.StoreId · @Terminal.RegisterId</span>
+            </div>
         </div>
         <div class="topbar-right">
             <HeadOfficeStatus Dark="true" />
-            @if (Session.Employee?.Role >= EmployeeRole.Manager)
-            {
-                <button class="manage-link" @onclick='() => Nav.NavigateTo("/manage")'>Manage</button>
-            }
-            <span class="employee-name">@(string.IsNullOrEmpty(Session.Employee?.Avatar) ? "" : Session.Employee.Avatar + " ")@Session.Employee?.FullName</span>
-            <span class="employee-role-badge">@Session.Employee?.Role</span>
             @if (Licence.Claims?.Has(NepPOS.Contracts.Licensing.LicenceFeatures.Website) != false)
             {
                 <button class="manage-link @(WebOrdersWaiting > 0 ? "attention" : "")" @onclick='() => Nav.NavigateTo("/orders")' disabled="@Paying">
-                    Web orders@(WebOrdersWaiting > 0 ? $" ({WebOrdersWaiting})" : "")
+                    <span>Web orders</span>
+                    @if (WebOrdersWaiting > 0)
+                    {
+                        <span class="count-badge">@WebOrdersWaiting</span>
+                    }
                 </button>
             }
-            <button class="manage-link" @onclick="() => ShowCustomer = true" disabled="@Paying">Customer</button>
-            <button class="manage-link" @onclick="() => OpenReturn(null)" disabled="@Paying">Return</button>
-            @if (Settings.PaymentTypes.GiftCards)
+            @if (Session.Employee?.Role >= EmployeeRole.Manager)
             {
-                <button class="manage-link" @onclick="() => ShowGiftCard = true" disabled="@Paying">Gift card</button>
+                <button class="manage-link" @onclick='() => Nav.NavigateTo("/manage")' disabled="@Paying">⚙ Manage</button>
             }
-            @if (DrawerEnabled)
-            {
-                <button class="manage-link" @onclick="NoSaleAsync" disabled="@Paying">No sale</button>
-            }
-            <button class="manage-link @(ClockedInSince is null ? "" : "on-shift")" @onclick="ToggleClockAsync" disabled="@(Paying || ClockBusy)">
-                @(ClockedInSince is { } since ? $"Clock out (in {since.ToLocalTime():h:mm tt})" : "Clock in")
-            </button>
-            <button class="manage-link" @onclick="SignOutAsync" disabled="@Paying">Sign out</button>
+            <div class="user-menu">
+                <button class="user-button" @onclick="() => ShowUserMenu = !ShowUserMenu" disabled="@Paying" aria-expanded="@ShowUserMenu">
+                    <span class="user-avatar">@UserInitial
+                        @if (ClockedInSince is not null)
+                        {
+                            <span class="on-shift-dot" title="On shift"></span>
+                        }
+                    </span>
+                    <span class="user-name">@Session.Employee?.FullName</span>
+                    <span class="user-caret">▾</span>
+                </button>
+                @if (ShowUserMenu)
+                {
+                    <div class="user-menu-backdrop" @onclick="() => ShowUserMenu = false"></div>
+                    <div class="user-menu-list" role="menu">
+                        <div class="user-menu-role">@Session.Employee?.Role</div>
+                        <button role="menuitem" disabled="@ClockBusy" @onclick="UserClockAsync">
+                            @(ClockedInSince is { } since ? $"🕑 Clock out (in since {since.ToLocalTime():h:mm tt})" : "🕑 Clock in")
+                        </button>
+                        <button role="menuitem" @onclick="UserSignOutAsync">↩ Sign out</button>
+                    </div>
+                }
+            </div>
         </div>
     </div>
 
@@ -187,7 +202,11 @@
 
         <div class="order-panel">
             <div class="order-header">
-                <span>Current Order</span>
+                <span>Current order</span>
+                @if (SaleCustomer is null)
+                {
+                    <button class="add-customer" @onclick="() => ShowCustomer = true" disabled="@Paying">＋ Add customer</button>
+                }
                 @if (SaleCustomer is { } onSale)
                 {
                     <span class="customer-chip" title="@onSale.Code">
@@ -279,13 +298,22 @@
                 </div>
 
                 <div class="function-buttons">
-                    <button class="fn-btn fn-secondary" @onclick="VoidCartAsync" disabled="@(CartLines.Count == 0)">Void</button>
+                    <button class="fn-btn fn-secondary" @onclick="() => OpenReturn(null)" disabled="@Paying">↩ Return</button>
+                    @if (Settings.PaymentTypes.GiftCards)
+                    {
+                        <button class="fn-btn fn-secondary" @onclick="() => ShowGiftCard = true" disabled="@Paying">🎁 Gift card</button>
+                    }
+                    @if (DrawerEnabled)
+                    {
+                        <button class="fn-btn fn-secondary" @onclick="NoSaleAsync" disabled="@Paying">No sale</button>
+                    }
                     <button class="fn-btn fn-secondary" disabled="@(Paying || (CartLines.Count == 0 && HeldCount == 0))" @onclick="HoldOrRecallAsync">
                         @(CartLines.Count == 0 && HeldCount > 0 ? $"Recall ({HeldCount})" : HeldCount > 0 ? $"Hold · {HeldCount} held" : "Hold")
                     </button>
                     <button class="fn-btn fn-secondary" disabled="@(Paying || GoodsFull <= 0)" @onclick="OpenSaleDiscount">
                         @(SaleDiscount > 0 ? $"Discount −{SaleDiscount:C}" : "Discount")
                     </button>
+                    <button class="fn-btn fn-secondary fn-void" @onclick="VoidCartAsync" disabled="@(CartLines.Count == 0)">✕ Void</button>
                 </div>
                 <button class="fn-btn fn-primary @(GrandTotal < 0 ? "refund" : "")" disabled="@(CartLines.Count == 0)" @onclick="OpenCharge">
                     @(CartLines.Count == 0 ? "Charge" : GrandTotal > 0 ? $"Charge {GrandTotal:C}" : GrandTotal < 0 ? $"Refund {-GrandTotal:C}" : "Complete exchange")
@@ -829,6 +857,25 @@
         HeldCount = (await HeldSales.ListAsync()).Count;
         await LoadClockAsync();
         _ = WatchWebOrdersAsync(_stop.Token);
+    }
+
+    // ---- the menu under the signed-in name ----
+    private bool ShowUserMenu;
+
+    private string UserInitial => string.IsNullOrWhiteSpace(Session.Employee?.Avatar)
+        ? (Session.Employee?.FullName is { Length: > 0 } name ? name[..1].ToUpperInvariant() : "?")
+        : Session.Employee!.Avatar!;
+
+    private async Task UserClockAsync()
+    {
+        ShowUserMenu = false;
+        await ToggleClockAsync();
+    }
+
+    private async Task UserSignOutAsync()
+    {
+        ShowUserMenu = false;
+        await SignOutAsync();
     }
 
     // Clock in / out (Manage → Timesheets). Separate from signing in: staff sign in and out between
