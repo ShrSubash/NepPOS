@@ -30,7 +30,7 @@ public class ReceiptQrTests
                 new ReceiptLink("Follow us on Facebook", "https://facebook.com/hamrogrocery")
             }
         };
-        var lines = ReceiptBuilder.Build(Sale(), store, 48).Lines;
+        var lines = ReceiptBuilder.Build(Sale(), store, 48).Lines.ToList();
 
         var codes = lines.Where(l => l.Qr).ToList();
         Assert.Equal(new[] { "https://hamrogrocerymarket.com.au", "https://facebook.com/hamrogrocery" }, codes.Select(c => c.Text));
