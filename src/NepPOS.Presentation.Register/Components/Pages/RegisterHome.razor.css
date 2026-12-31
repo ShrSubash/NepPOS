@@ -633,3 +633,25 @@
 
 /* The NepPOS logo picture fills the mark. */
 img.brand-dot { object-fit: contain; padding: 2px; background: #fff; }
+
+/* ---- New layout: top bar shows who and where; sale actions live on the order panel ---- */
+.brand-stack { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-sub { color: #b8bcdb; font-size: 0.72rem; font-weight: 600; letter-spacing: .02em; }
+.count-badge { display: inline-block; margin-left: .45rem; min-width: 1.5rem; padding: 0 .4rem; border-radius: 999px;
+    background: #fff; color: #b45309; font-weight: 800; font-size: .8rem; line-height: 1.5rem; text-align: center; }
+.user-menu { position: relative; }
+.user-button { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: 0 .8rem 0 .35rem; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; font-weight: 600; cursor: pointer; }
+.user-avatar { position: relative; width: 34px; height: 34px; border-radius: 50%; background: #dc143c; color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+.on-shift-dot { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #22c55e; border: 2px solid #0b1f44; }
+.user-caret { opacity: .7; font-size: .8rem; }
+.user-menu-backdrop { position: fixed; inset: 0; z-index: 40; }
+.user-menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 41; min-width: 260px; background: #fff; border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(11,31,68,.25); padding: .4rem; display: flex; flex-direction: column; }
+.user-menu-role { padding: .5rem .8rem; font-size: .75rem; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; }
+.user-menu-list button { text-align: left; min-height: 52px; padding: 0 .9rem; border: 0; border-radius: 10px; background: none; font-size: 1rem; font-weight: 600; color: #0b1f44; cursor: pointer; }
+.user-menu-list button:hover { background: #f4f5f9; }
+.add-customer { min-height: 40px; padding: 0 .9rem; border-radius: 999px; border: 1px dashed #c7cbe0; background: #fff; color: #0b1f44; font-weight: 700; cursor: pointer; }
+.function-buttons { grid-template-columns: repeat(3, 1fr); }
+.fn-void { color: #b42323; }
