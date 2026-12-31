@@ -18,6 +18,36 @@ public sealed record StoreProfile
 
     /// <summary>Optional closing line, e.g. "Thank you - please drink responsibly".</summary>
     public string Footer { get; init; } = "";
+
+    /// <summary>
+    /// QR codes at the bottom of every sale receipt (Manage → Receipt &amp; printer), e.g. the website, the app on
+    /// Google Play, Facebook. At most <see cref="ReceiptLink.MaxLinks"/>; each prints its caption over its code.
+    /// </summary>
+    public IReadOnlyList<ReceiptLink> Links { get; init; } = Array.Empty<ReceiptLink>();
+}
+
+/// <summary>One QR code on the receipt: what it says above it, and the link it opens.</summary>
+public sealed record ReceiptLink(string Caption, string Url)
+{
+    public const int MaxLinks = 3;
+    public const int MaxUrlLength = 300;
+
+    /// <summary>
+    /// The link as it should be printed: "https://" added when it's missing, null when it isn't a web link
+    /// (so a typo can't print a QR code that opens nothing).
+    /// </summary>
+    public static string? Clean(string? url)
+    {
+        var text = (url ?? "").Trim();
+        if (text.Length == 0) return null;
+        if (!text.Contains("://", StringComparison.Ordinal)) text = "https://" + text;
+        return text.Length <= MaxUrlLength
+               && Uri.TryCreate(text, UriKind.Absolute, out var uri)
+               && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+               && uri.Host.Contains('.')
+            ? text
+            : null;
+    }
 }
 
 /// <summary>How this register prints receipts.</summary>
@@ -160,8 +190,10 @@ public enum ReceiptAlign
 /// <see cref="ReceiptDocument.LineWidth"/> characters on every printer.
 /// </summary>
 /// <remarks>With <c>Barcode</c> set, <c>Text</c> is printed as a Code 128 barcode (with the code in text under it)
-/// on a thermal printer, and as plain text elsewhere.</remarks>
-public sealed record ReceiptLine(string Text, ReceiptAlign Align = ReceiptAlign.Left, bool Bold = false, bool Large = false, bool Barcode = false);
+/// on a thermal printer, and as plain text elsewhere. With <c>Qr</c> set, <c>Text</c> (a link) is printed as a QR
+/// code on a thermal printer, and as the link in text elsewhere.</remarks>
+public sealed record ReceiptLine(string Text, ReceiptAlign Align = ReceiptAlign.Left, bool Bold = false, bool Large = false, bool Barcode = false,
+    bool Qr = false);
 
 /// <summary>A receipt laid out as lines of at most <see cref="LineWidth"/> characters — printer-independent.</summary>
 public sealed record ReceiptDocument(int LineWidth, IReadOnlyList<ReceiptLine> Lines);

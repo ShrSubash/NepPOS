@@ -1,0 +1,230 @@
+@page "/manage/modifiers"
+@layout ManageLayout
+@using NepPOS.Application.Catalog
+@using NepPOS.Application.Modifiers
+@using NepPOS.Domain.Enums
+@using NepPOS.Presentation.Register.Services
+@inject IModifierService ModifierService
+@inject IProductCatalogService Catalog
+@inject CurrentUserSession Session
+@inject NavigationManager Nav
+
+@* Modifier groups: choices offered when an item of a department is added (Milk, Syrup, Extras, Takeaway). *@
+@if (Session.Employee is null || Session.Employee.Role < EmployeeRole.Manager)
+{
+    <div class="settings-denied">
+        <p>Manager access required.</p>
+        <button @onclick='() => Nav.NavigateTo("/register")'>Back to Register</button>
+    </div>
+}
+else
+{
+    <div class="settings-shell">
+        <div class="settings-topbar">
+            <span class="brand-text">Modifiers</span>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Message))
+        {
+            <div class="msg @(IsError ? "error" : "")">@Message</div>
+        }
+
+        <div class="settings-body">
+            @if (Edit is null)
+            {
+                <section class="card">
+                    <h2>Groups <span class="hint">the same on every register of this store</span></h2>
+                    <p class="field-note">When an item from one of a group's departments is added, its choices pop up, e.g. Coffee: Milk (Full, Skim, Soy +$0.70), Syrup, Extras. The choices go in the item's name on the receipt, and their prices are added.</p>
+                    @if (Groups.Count == 0)
+                    {
+                        <p class="field-note">No groups yet.</p>
+                    }
+                    @foreach (var group in Groups)
+                    {
+                        var g = group;
+                        <div class="mg-row @(g.IsActive ? "" : "off")" @onclick="() => Open(g)">
+                            <div>
+                                <strong>@g.Name</strong> <small>@(g.Required ? "must choose one" : g.MultiSelect ? "any number" : "one at most")@(g.IsActive ? "" : " · switched off")</small>
+                                <div class="field-note">@string.Join(", ", g.Options.Select(o => o.Price > 0 ? $"{o.Name} +{o.Price:C}" : o.Name))</div>
+                            </div>
+                            <span class="mg-depts">@string.Join(", ", g.Departments)</span>
+                        </div>
+                    }
+                    <div class="test-row">
+                        <button class="save-btn" @onclick="NewGroup">+ New group</button>
+                        @if (Groups.Count == 0)
+                        {
+                            <button class="chip" @onclick="CafeStarter">Start with café groups</button>
+                        }
+                    </div>
+                </section>
+            }
+            else
+            {
+                <section class="card">
+                    <h2>@(Edit.Id == Guid.Empty ? "New group" : Edit.Name)</h2>
+                    <label>Name <input @bind="Edit.Name" maxlength="40" placeholder="e.g. Milk" /></label>
+                    <div class="mg-choice">
+                        <button class="chip @(!Edit.MultiSelect ? "on" : "")" @onclick="() => Edit.MultiSelect = false">One at most (milk)</button>
+                        <button class="chip @(Edit.MultiSelect ? "on" : "")" @onclick="() => Edit.MultiSelect = true">Any number (extras)</button>
+                    </div>
+                    <label class="check"><input type="checkbox" @bind="Edit.Required" /> Must choose one before the item goes on the sale</label>
+                    <label>Position, left to right <input type="number" min="0" max="99" @bind="Edit.SortOrder" /></label>
+
+                    <h3>Departments it's for</h3>
+                    <div class="mg-choice">
+                        @foreach (var dept in Departments)
+                        {
+                            var d = dept;
+                            var on = Edit.Departments.Contains(d, StringComparer.OrdinalIgnoreCase);
+                            <button class="chip @(on ? "on" : "")" @onclick="() => ToggleDepartment(d)">@d</button>
+                        }
+                    </div>
+
+                    <h3>Options <span class="hint">price 0 = free</span></h3>
+                    @foreach (var option in Edit.Options)
+                    {
+                        var o = option;
+                        <div class="mg-option">
+                            <input @bind="o.Name" maxlength="30" placeholder="e.g. Soy milk" />
+                            <input type="number" min="0" step="0.10" @bind="o.Price" />
+                            <button class="chip" @onclick="() => Edit.Options.Remove(o)" aria-label="Remove option">✕</button>
+                        </div>
+                    }
+                    @if (Edit.Options.Count < ModifierRules.MaxOptions)
+                    {
+                        <button class="chip" @onclick="() => Edit.Options.Add(new OptionRow())">+ Option</button>
+                    }
+
+                    <div class="test-row">
+                        <button class="save-btn" disabled="@Busy" @onclick="SaveAsync">Save</button>
+                        <button class="chip" @onclick="() => Edit = null">Cancel</button>
+                        @if (Edit.Id != Guid.Empty && Edit.IsActive)
+                        {
+                            <button class="chip" disabled="@Busy" @onclick="SwitchOffAsync">Switch off</button>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private sealed class OptionRow
+    {
+        public string Name { get; set; } = "";
+        public decimal Price { get; set; }
+    }
+
+    private sealed class GroupForm
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public bool Required { get; set; }
+        public bool MultiSelect { get; set; }
+        public int SortOrder { get; set; }
+        public bool IsActive { get; set; } = true;
+        public List<string> Departments { get; set; } = new();
+        public List<OptionRow> Options { get; set; } = new();
+
+        public ModifierSet ToSet() => new(Id, Name, Required, MultiSelect, SortOrder, Departments,
+            Options.Select(o => new ModifierOption(o.Name, o.Price)).ToList(), IsActive: true);
+    }
+
+    private List<ModifierSet> Groups = new();
+    private List<string> Departments = new();
+    private GroupForm? Edit;
+    private bool Busy;
+    private string? Message;
+    private bool IsError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Departments = (await Catalog.GetCategoriesAsync()).Where(c => !string.IsNullOrWhiteSpace(c)).OrderBy(c => c).ToList();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => Groups = (await ModifierService.AllAsync()).ToList();
+
+    private void NewGroup() => Edit = new GroupForm { SortOrder = Groups.Count + 1, Options = { new OptionRow(), new OptionRow() } };
+
+    private void Open(ModifierSet g) => Edit = new GroupForm
+    {
+        Id = g.Id, Name = g.Name, Required = g.Required, MultiSelect = g.MultiSelect, SortOrder = g.SortOrder, IsActive = g.IsActive,
+        Departments = g.Departments.ToList(),
+        Options = g.Options.Select(o => new OptionRow { Name = o.Name, Price = o.Price }).ToList()
+    };
+
+    private void ToggleDepartment(string department)
+    {
+        if (Edit is null) return;
+        var existing = Edit.Departments.FirstOrDefault(d => string.Equals(d, department, StringComparison.OrdinalIgnoreCase));
+        if (existing is null) Edit.Departments.Add(department);
+        else Edit.Departments.Remove(existing);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Edit is null) return;
+        var (clean, problem) = ModifierRules.Clean(Edit.ToSet());
+        if (clean is null) { (Message, IsError) = (problem, true); return; }
+        Busy = true;
+        try
+        {
+            await ModifierService.SaveAsync(clean);
+            (Message, IsError) = ($"{clean.Name} saved. The store's other registers get it within a minute.", false);
+            Edit = null;
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex) { (Message, IsError) = (ex.Message, true); }
+        finally { Busy = false; }
+    }
+
+    private async Task SwitchOffAsync()
+    {
+        if (Edit is null) return;
+        Busy = true;
+        try
+        {
+            await ModifierService.RemoveAsync(Edit.Id);
+            (Message, IsError) = ($"{Edit.Name} switched off. Open it and Save to switch it on again.", false);
+            Edit = null;
+            await LoadAsync();
+        }
+        finally { Busy = false; }
+    }
+
+    /// <summary>A café's usual groups, for the departments that look like drinks; prices to check before selling.</summary>
+    private async Task CafeStarter()
+    {
+        var drinks = Departments.Where(d => d.Contains("coffee", StringComparison.OrdinalIgnoreCase) || d.Contains("drink", StringComparison.OrdinalIgnoreCase)
+                                            || d.Contains("tea", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (drinks.Count == 0)
+        {
+            (Message, IsError) = ("Add a Coffee (or Drinks) department in Products & PLUs first, then try again.", true);
+            return;
+        }
+        var starters = new[]
+        {
+            new ModifierSet(Guid.Empty, "Milk", false, false, 1, drinks, new[]
+                { new ModifierOption("Full milk", 0), new ModifierOption("Skim milk", 0), new ModifierOption("Lactose free", 0.70m),
+                  new ModifierOption("Soy milk", 0.70m), new ModifierOption("Almond milk", 0.70m), new ModifierOption("Oat milk", 0.70m) }),
+            new ModifierSet(Guid.Empty, "Strength", false, false, 2, drinks, new[]
+                { new ModifierOption("1/2 strength", 0), new ModifierOption("Extra shot", 0.60m), new ModifierOption("Decaf", 0.50m) }),
+            new ModifierSet(Guid.Empty, "Syrup", false, true, 3, drinks, new[]
+                { new ModifierOption("Vanilla", 0.60m), new ModifierOption("Caramel", 0.60m), new ModifierOption("Hazelnut", 0.60m) }),
+            new ModifierSet(Guid.Empty, "Extras", false, true, 4, drinks, new[]
+                { new ModifierOption("Takeaway", 0), new ModifierOption("Extra hot", 0), new ModifierOption("Marshmallow", 0.50m) })
+        };
+        Busy = true;
+        try
+        {
+            foreach (var set in starters)
+                await ModifierService.SaveAsync(set);
+            (Message, IsError) = ($"Four café groups added for {string.Join(", ", drinks)}. Check the prices.", false);
+            await LoadAsync();
+        }
+        finally { Busy = false; }
+    }
+}

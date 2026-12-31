@@ -77,6 +77,7 @@ public sealed class SharedDataStore : ISharedDataStore
                     SyncEventTypes.ProductChanged => await ApplyProductAsync(Read<ProductChangedV1>(e), where, cancellationToken) ? 1 : 0,
                     SyncEventTypes.StockChanged => await ApplyStockAsync(Read<StockChangedV1>(e), where, e.OccurredAtUtc, cancellationToken) ? 1 : 0,
                     SyncEventTypes.StaffChanged => await ApplyStaffAsync(Read<StaffChangedV1>(e), cancellationToken) ? 1 : 0,
+                    SyncEventTypes.ModifierChanged => await ApplyModifierAsync(Read<ModifierChangedV1>(e), cancellationToken) ? 1 : 0,
                     _ => 0   // a newer kind of event this version doesn't know: skip it
                 };
             }
@@ -350,6 +351,28 @@ public sealed class SharedDataStore : ISharedDataStore
         if (c.SmsOffers is { } sms)
             customer.SmsOffers = sms;   // null: a website sign-up or an older register, which doesn't say
         customer.UpdatedUtc = updated;
+        return true;
+    }
+
+    /// <summary>A modifier group from another register of this store: added, or changed if this one is newer.</summary>
+    private async Task<bool> ApplyModifierAsync(ModifierChangedV1 m, CancellationToken cancellationToken)
+    {
+        if (m.Id == Guid.Empty || string.IsNullOrWhiteSpace(m.Name))
+            return false;
+        var updated = DateTime.SpecifyKind(m.UpdatedUtc, DateTimeKind.Utc);
+        var group = _db.ModifierGroups.Local.FirstOrDefault(g => g.Id == m.Id)
+                    ?? await _db.ModifierGroups.FirstOrDefaultAsync(g => g.Id == m.Id, cancellationToken);
+        if (group is not null && group.UpdatedUtc >= updated)
+            return false;
+        if (group is null)
+        {
+            group = new ModifierGroup { Id = m.Id };
+            _db.ModifierGroups.Add(group);
+        }
+        new NepPOS.Application.Modifiers.ModifierSet(m.Id, m.Name.Length > 40 ? m.Name[..40] : m.Name, m.Required, m.MultiSelect, m.SortOrder,
+                m.Departments, m.Options.Select(o => new NepPOS.Application.Modifiers.ModifierOption(o.Name, o.Price)).ToList(), m.IsActive)
+            .CopyTo(group);
+        group.UpdatedUtc = updated;
         return true;
     }
 

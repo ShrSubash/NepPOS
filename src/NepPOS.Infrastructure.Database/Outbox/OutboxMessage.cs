@@ -171,6 +171,16 @@ public sealed class OutboxMessage
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }
 
+    /// <summary>The <c>modifier.changed</c> event: a modifier group as it is now (same store only).</summary>
+    public static OutboxMessage ModifierChanged(NepPOS.Application.Modifiers.ModifierSet set, DateTime updatedUtc, string storeId, string registerId)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var payload = new ModifierChangedV1(set.Id, set.Name, set.Required, set.MultiSelect, set.SortOrder, set.Departments,
+            set.Options.Select(o => new ModifierOptionV1(o.Name, o.Price)).ToList(), set.IsActive, DateTime.SpecifyKind(updatedUtc, DateTimeKind.Utc));
+        return new OutboxMessage(SyncEventTypes.ModifierChanged, ModifierChangedV1.Version,
+            storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
+    }
+
     /// <summary>The <c>staff.changed</c> event: a staff member as they are now (the PIN only as its salted hash).</summary>
     public static OutboxMessage StaffChanged(Employee employee, string storeId, string registerId)
     {
