@@ -64,6 +64,16 @@ public static class ManageNav
         }),
     };
 
+    /// <summary>
+    /// The sections this till's edition shows (Manage → Till options → Edition): Lite hides the advanced pages,
+    /// and only Hospitality shows the café pages. Empty sections are left out.
+    /// </summary>
+    public static IReadOnlyList<ManageSection> For(NepPOS.Application.Editions.Edition edition) =>
+        Sections
+            .Select(s => new ManageSection(s.Title, s.Items.Where(i => NepPOS.Application.Editions.EditionRules.Shows(edition, i.Href)).ToList()))
+            .Where(s => s.Items.Count > 0)
+            .ToList();
+
     /// <summary>Line icons (24×24, stroke = currentColor).</summary>
     public static string Svg(string icon) =>
         "<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">"

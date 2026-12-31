@@ -40,6 +40,12 @@ public sealed class Product
     /// <summary>The stock on hand last sent to Head Office (for the website). Null = never sent.</summary>
     public decimal? StockSent { get; set; }
 
+    /// <summary>The price each for trade customers (Manage → Customers → Trade customer). Null = the normal price.</summary>
+    public decimal? TradePrice { get; set; }
+
+    /// <summary>18+ only (tobacco, vapes, alcohol): the cashier confirms the customer's age before it goes on a sale.</summary>
+    public bool AgeRestricted { get; set; }
+
     /// <summary>The usual supplier.</summary>
     public int? SupplierId { get; set; }
 

@@ -118,6 +118,9 @@ public sealed record PrinterSettings
 public sealed record RegisterSettings
 {
     public StoreProfile Store { get; init; } = new();
+
+    /// <summary>Lite, Retail or Hospitality (Manage → Till options): which features this till shows.</summary>
+    public Editions.Edition Edition { get; init; } = Editions.Edition.Retail;
     public PrinterSettings Printer { get; init; } = new();
 
     /// <summary>Daily backups: second folder and how long to keep them (Manage → Backups &amp; updates).</summary>

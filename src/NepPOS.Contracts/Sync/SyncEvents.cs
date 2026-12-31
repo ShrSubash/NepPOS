@@ -196,7 +196,9 @@ public sealed record ProductChangedV1(
     decimal? ReorderQuantity = null,
     string? ImageUrl = null,
     IReadOnlyList<string>? ExtraBarcodes = null,
-    IReadOnlyList<PackBarcodeV1>? PackBarcodes = null)
+    IReadOnlyList<PackBarcodeV1>? PackBarcodes = null,
+    decimal? TradePrice = null,
+    bool? AgeRestricted = null)
 {
     public const int Version = 1;
 }
@@ -291,7 +293,9 @@ public sealed record CustomerChangedV1(
     DateTime CreatedUtc,
     DateTime UpdatedUtc,
     bool? SmsOffers = null,
-    decimal? DiscountPercent = null)
+    decimal? DiscountPercent = null,
+    DateOnly? Birthday = null,
+    bool? TradePrices = null)
 {
     public const int Version = 1;
 }

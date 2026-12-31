@@ -5,6 +5,7 @@
 @using NepPOS.Application.Journal
 @using NepPOS.Application.Scanning
 @using NepPOS.Domain.Enums
+@using NepPOS.Application.Editions
 @using NepPOS.Presentation.Register.Services
 @inject IRegisterSettingsStore SettingsStore
 @inject IEmailSettingsStore EmailSettingsStore
@@ -33,6 +34,17 @@ else
         }
 
         <div class="settings-body">
+            <section class="card">
+                <h2>Edition <span class="hint">which features this till shows</span></h2>
+                @foreach (var edition in EditionRules.All)
+                {
+                    var e = edition;
+                    <label class="check"><input type="radio" name="edition" checked="@(Edition == e)" @onchange="() => Edition = e" />
+                        <span><strong>@EditionRules.Label(e)</strong> · @EditionRules.Describe(e)</span></label>
+                }
+                <span class="field-note">Changing it hides or shows menus and buttons only. Nothing is deleted: switch back and everything is still there.</span>
+            </section>
+
             <section class="card">
                 <h2>Second screen <span class="hint">customer display, ads, or an ad screen</span></h2>
                 <label class="check"><input type="radio" name="screen" checked="@(!Display.Enabled)" @onchange="() => Display.Enabled = false" /> Off</label>
@@ -98,6 +110,7 @@ else
 }
 
 @code {
+    private Edition Edition = Edition.Retail;
     private DisplayForm Display = new();
     private PriceForm Prices = new();
     private string TestCode = "";
@@ -137,6 +150,7 @@ else
         var settings = SettingsStore.Load();
         Display = DisplayForm.From(settings.CustomerDisplay);
         Prices = PriceForm.From(settings.PriceBarcodes);
+        Edition = settings.Edition;
         Monitors = CustomerDisplayWindow.MonitorCount();
         AdCount = AdLibrary.List().Count;
     }
@@ -158,11 +172,11 @@ else
         try
         {
             var current = SettingsStore.Load();
-            SettingsStore.Save(current with { CustomerDisplay = Display.ToSettings(), PriceBarcodes = prices });
+            SettingsStore.Save(current with { CustomerDisplay = Display.ToSettings(), PriceBarcodes = prices, Edition = Edition });
             Monitors = CustomerDisplayWindow.MonitorCount();
             CustomerDisplayWindow.Refresh();
             await Journal.WriteAsync(JournalEventType.SettingsChanged,
-                $"Till options saved: customer display {(Display.Enabled ? "on" : "off")}, price barcodes {(prices.Enabled ? $"on ({prices.FirstPrefix}-{prices.LastPrefix}, {prices.ItemDigits}-digit item code)" : "off")}");
+                $"Till options saved: {EditionRules.Label(Edition)} edition, customer display {(Display.Enabled ? "on" : "off")}, price barcodes {(prices.Enabled ? $"on ({prices.FirstPrefix}-{prices.LastPrefix}, {prices.ItemDigits}-digit item code)" : "off")}");
             (Message, IsError) = ("Saved.", false);
         }
         catch (Exception)

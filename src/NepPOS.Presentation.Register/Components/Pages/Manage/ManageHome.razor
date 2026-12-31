@@ -7,6 +7,7 @@
 @inject IHeadOfficeConnectionStore Connections
 @inject SyncWorker Worker
 @inject NavigationManager Nav
+@inject NepPOS.Application.Hardware.IRegisterSettingsStore SettingsStore
 
 <div class="home-shell">
     <div class="home-topbar">
@@ -25,7 +26,7 @@
             <span class="chevron">›</span>
         </button>
 
-        @foreach (var group in ManageNav.Sections)
+        @foreach (var group in ManageNav.For(Edition))
         {
             <h2>@group.Title</h2>
             <div class="cards">
@@ -61,7 +62,14 @@
 @code {
     private HeadOfficeConnection? Connection;
 
-    protected override void OnInitialized() => Connection = Connections.Load();
+    private NepPOS.Application.Editions.Edition Edition;
+
+    protected override void OnInitialized()
+    {
+        Connection = Connections.Load();
+        try { Edition = SettingsStore.Load().Edition; }
+        catch (Exception) { Edition = NepPOS.Application.Editions.Edition.Retail; }
+    }
 
     private string FirstName => Session.Employee?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "there";
 

@@ -42,6 +42,8 @@ public static class PluRules
             return "Give the product a name.";
         if (editing.Price < 0)
             return "The price can't be below $0.";
+        if (Customers.TradePricing.Problem(editing.TradePrice, editing.Price) is { } trade)
+            return trade;
         if (PluTakenBy(editing.Plu, editing.Id, all) is { } pluOwner)
             return $"PLU {editing.Plu!.Trim()} is already {pluOwner.Name}{(pluOwner.IsActive ? "" : " (deactivated)")}. Use {NextFree(all.Select(p => p.Plu))}.";
         if (BarcodeTakenBy(editing.Barcode, editing.Id, all) is { } barcodeOwner)

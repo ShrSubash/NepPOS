@@ -1,0 +1,13 @@
+.rd-overlay { position: fixed; inset: 0; z-index: 900; background: rgba(0, 26, 69, 0.55); display: flex; align-items: center; justify-content: center; font-family: "Segoe UI", sans-serif; }
+.rd-shell { width: min(980px, calc(96vw / var(--z))); max-height: calc(92vh / var(--z)); overflow: auto; background: #f4f5f9; border-radius: 18px; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; }
+.rd-head { display: flex; align-items: center; justify-content: space-between; }
+.rd-head h2 { margin: 0; font-size: 1.4rem; color: #0b1f44; }
+.rd-btn { min-height: 56px; padding: 0 1.4rem; border: 1px solid #d5d8e5; border-radius: 12px; background: #fff; font-weight: 700; font-size: 1rem; cursor: pointer; }
+.rd-btn.primary { border: 0; color: #fff; background: linear-gradient(135deg, #dc143c, #a3122a); }
+.rd-muted { color: #7a7e98; font-size: .9rem; margin: 0; }
+
+.ac-shell { width: 520px; max-width: 92vw; }
+.ac-item { margin: 0; font-size: 1.15rem; font-weight: 600; color: #0b1f44; }
+.ac-rule { margin: 0; font-size: 1.35rem; padding: 14px; border-radius: 12px; background: #fff; text-align: center; }
+.ac-actions { display: flex; gap: 12px; }
+.ac-actions .rd-btn { flex: 1; min-height: 64px; font-size: 1.1rem; }

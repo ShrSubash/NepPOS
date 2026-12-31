@@ -70,5 +70,8 @@ public enum JournalEventType
     PriceChanged,
 
     /// <summary>SMS offers sent (Manage → SMS offers): how many, the text, and who sent them.</summary>
-    SmsSent
+    SmsSent,
+
+    /// <summary>An 18+ item: the cashier confirmed the customer's age, or didn't sell it.</summary>
+    AgeChecked
 }

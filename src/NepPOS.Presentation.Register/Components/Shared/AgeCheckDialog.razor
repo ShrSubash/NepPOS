@@ -1,0 +1,29 @@
+@using NepPOS.Application.Customers
+
+@*
+    An 18+ item was scanned (Products & PLUs → 18+ only). The cashier checks ID: "Yes" adds it and isn't asked again
+    on this sale; "No" leaves it off. Both are written to the journal by the sale screen.
+*@
+<div class="rd-overlay">
+    <div class="rd-shell ac-shell">
+        <div class="rd-head">
+            <h2>🔞 Check their age</h2>
+        </div>
+        <p class="ac-item">@ProductName is 18+ only.</p>
+        <p class="ac-rule">Born on or before <strong>@AgeCheck.BornOnOrBefore(Today).ToString("d MMMM yyyy")</strong></p>
+        <p class="rd-muted">Ask for ID if they look under 25.</p>
+        <div class="ac-actions">
+            <button class="rd-btn ac-no" @onclick="() => OnAnswer.InvokeAsync(false)">No, not 18</button>
+            <button class="rd-btn primary ac-yes" @onclick="() => OnAnswer.InvokeAsync(true)">Yes, 18 or over</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string ProductName { get; set; } = "";
+
+    /// <summary>True = old enough (add it), false = not (leave it off).</summary>
+    [Parameter] public EventCallback<bool> OnAnswer { get; set; }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+}

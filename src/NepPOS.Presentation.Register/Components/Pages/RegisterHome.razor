@@ -371,6 +371,11 @@
         <ManagerApprovalDialog What="@approval.What" OnApproved="ApprovedAsync" OnClose="() => ApprovalFor = null" />
     }
 
+    @if (PendingAge is { } age)
+    {
+        <AgeCheckDialog ProductName="@age.Name" OnAnswer="AgeAnsweredAsync" />
+    }
+
     @if (PendingModifiers is { } pending)
     {
         <ModifierDialog ProductName="@pending.Product.Name"
@@ -641,6 +646,7 @@
         {
             var old = line.UnitPrice;
             line.UnitPrice = change.Price;
+            line.PriceChanged = true;
             line.ManualDiscount = Math.Min(line.ManualDiscount, line.Total);   // a discount never more than the new line
             DiscountFor = null;
             await Journal.WriteAsync(JournalEventType.PriceChanged,
@@ -1002,15 +1008,54 @@
             return;
         }
         AddLine($"P:{product.Id}", SkuFor(product.Plu, product.Barcode, $"P{product.Id}"),
-                product, product.Name, product.Price, packUnits: 1);
+                product, product.Name, TradePricing.PriceFor(product, IsTrade), packUnits: 1,
+                retail: product.Price, trade: TradeOf(product));
+    }
+
+    /// <summary>The customer on the sale pays trade prices (Manage → Customers), on a Retail or Hospitality till.</summary>
+    private bool IsTrade => SaleCustomer is { TradePrices: true } && NepPOS.Application.Editions.EditionRules.HasTradePrices(Settings.Edition);
+
+    private static decimal? TradeOf(Product product) => product.TradePrice is { } t && t > 0 ? t : null;
+
+    /// <summary>
+    /// The customer changed: product lines move to their price level (trade or normal). A price changed by hand
+    /// on the sale stays as it is.
+    /// </summary>
+    private void Reprice()
+    {
+        foreach (var line in CartLines.Where(l => l.RetailPrice is not null && !l.PriceChanged && !l.IsReturn))
+            line.UnitPrice = IsTrade && line.TradeUnitPrice is { } trade ? trade : line.RetailPrice!.Value;
+    }
+
+    // ---- age check (18+ items) ----
+
+    /// <summary>The customer was confirmed 18+ on this sale: not asked again until the next one.</summary>
+    private bool AgeConfirmed;
+    private (string Name, Action Add)? PendingAge;
+
+    private async Task AgeAnsweredAsync(bool oldEnough)
+    {
+        if (PendingAge is not { } pending) return;
+        PendingAge = null;
+        await Journal.WriteAsync(JournalEventType.AgeChecked,
+            $"{pending.Name}: {(oldEnough ? "customer confirmed 18 or over" : "not sold, customer under 18")} by {Session.Employee?.FullName}");
+        if (!oldEnough)
+        {
+            ScanError = $"{pending.Name} wasn't added: 18+ only.";
+            return;
+        }
+        AgeConfirmed = true;
+        pending.Add();
     }
 
     /// <summary>The pop-up's choices: in the line's name and price; the same choices again add to the same line.</summary>
     private void AddWithModifiers(Product product, IReadOnlyList<ModifierChoice> choices)
     {
         PendingModifiers = null;
+        var extra = ModifierRules.Extra(choices);
         AddLine($"P:{product.Id}{ModifierRules.Key(choices)}", SkuFor(product.Plu, product.Barcode, $"P{product.Id}"),
-                product, ModifierRules.Name(product.Name, choices), product.Price + ModifierRules.Extra(choices), packUnits: 1);
+                product, ModifierRules.Name(product.Name, choices), TradePricing.PriceFor(product, IsTrade) + extra, packUnits: 1,
+                retail: product.Price + extra, trade: TradeOf(product) + extra);
     }
 
     /// <summary>Modifier groups (Manage → Modifiers), loaded when the sale screen opens.</summary>
@@ -1032,13 +1077,23 @@
         : !string.IsNullOrWhiteSpace(barcode) ? barcode
         : fallback;
 
-    private void AddLine(string key, string sku, Product product, string name, decimal unitPrice, int packUnits)
+    private void AddLine(string key, string sku, Product product, string name, decimal unitPrice, int packUnits,
+        decimal? retail = null, decimal? trade = null)
     {
         ScanNote = null;
         // A locked licence stops new sales from starting; one already on the screen can still be paid.
         if (CartLines.Count == 0 && !Licence.CanStartSale)
         {
             ScanError = Licence.Current.Headline;
+            return;
+        }
+
+        // 18+ items (Products & PLUs → More): the cashier confirms the customer's age once per sale.
+        if (CartLines.Count == 0)
+            AgeConfirmed = false;   // a new sale (after paying, voiding or holding the last one)
+        if (product.AgeRestricted && !AgeConfirmed)
+        {
+            PendingAge = (product.Name, () => AddLine(key, sku, product, name, unitPrice, packUnits, retail, trade));
             return;
         }
 
@@ -1052,7 +1107,8 @@
             CartLines.Add(new CartLine
             {
                 Key = key, Sku = sku, Name = name, UnitPrice = unitPrice, PackUnits = packUnits, Quantity = 1,
-                GstRate = product.IsGstFree ? 0m : GstRate, Category = product.Category, ProductId = product.Id
+                GstRate = product.IsGstFree ? 0m : GstRate, Category = product.Category, ProductId = product.Id,
+                RetailPrice = retail, TradeUnitPrice = trade
             });
         }
     }
@@ -1111,6 +1167,7 @@
         ClearReturn();
         (SurchargeOff, SurchargeOn) = (false, false);
         SaleCustomer = null;
+        AgeConfirmed = false;
         (SaleDiscount, SaleDiscountReason) = (0, null);
         Settings = SettingsStore.Load();
         _ = ReloadPromotionsAsync();
@@ -1135,10 +1192,13 @@
         SaleCustomer = customer;
         ShowCustomer = false;
         ScanError = null;
+        Reprice();
         ScanNote = (customer.IsAccount
             ? $"{customer.Name} is on this sale (account: owes {customer.Balance:C})."
             : $"{customer.Name} is on this sale.")
-            + (customer.DiscountPercent > 0 ? $" Their {customer.DiscountPercent:0.##}% discount is on." : "");
+            + (customer.DiscountPercent > 0 ? $" Their {customer.DiscountPercent:0.##}% discount is on." : "")
+            + (IsTrade ? " Trade prices are on." : "")
+            + (CustomerBirthday.Note(customer, DateOnly.FromDateTime(DateTime.Now)) is { } birthday ? " " + birthday : "");
     }
 
     private void RemoveCustomer()
@@ -1150,6 +1210,7 @@
         }
         SaleCustomer = null;
         ScanNote = null;
+        Reprice();
     }
 
     /// <summary>A payment off a customer's account: one line on the order, paid like any sale.</summary>
@@ -1514,6 +1575,14 @@
         /// <summary>A cashier's discount on this line (replaces any promotion on it).</summary>
         public decimal ManualDiscount { get; set; }
         public string? ManualReason { get; set; }
+
+        /// <summary>A product's normal and trade price each (with any modifier extras), so the line can move between
+        /// them when a trade customer is put on or taken off. Null on other lines (packs, labels, returns…).</summary>
+        public decimal? RetailPrice { get; init; }
+        public decimal? TradeUnitPrice { get; init; }
+
+        /// <summary>The price was changed by hand on this sale: a customer change leaves it alone.</summary>
+        public bool PriceChanged { get; set; }
 
         /// <summary>No more than this (what can still be returned; one per gift card).</summary>
         public int MaxQuantity { get; init; } = int.MaxValue;

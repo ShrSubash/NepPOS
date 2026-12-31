@@ -19,7 +19,10 @@ public sealed record CustomerInput(
     int TermsDays,
     bool IsActive = true,
     bool? SmsOffers = null,
-    decimal? DiscountPercent = null);
+    decimal? DiscountPercent = null,
+    DateOnly? Birthday = null,
+    bool? TradePrices = null,
+    bool ClearBirthday = false);
 
 /// <summary>A customer's account: every line, newest first, and how overdue it is.</summary>
 public sealed record CustomerStatement(Customer Customer, IReadOnlyList<CustomerAccountEntry> Entries, Ageing Ageing);
@@ -43,6 +46,9 @@ public interface ICustomerService
 
     /// <summary>Adds or updates a customer and sends it to the other stores. Throws with a message a person can act on.</summary>
     Task<Customer> SaveAsync(CustomerInput input, CancellationToken cancellationToken = default);
+
+    /// <summary>Active customers whose birthday is in <paramref name="month"/> (1–12), by day of the month.</summary>
+    Task<IReadOnlyList<Customer>> BirthdaysAsync(int month, CancellationToken cancellationToken = default);
 
     /// <summary>Active customers who said yes to offers by text and have a phone number (Manage → SMS offers).</summary>
     Task<IReadOnlyList<Customer>> SmsOfferListAsync(CancellationToken cancellationToken = default);

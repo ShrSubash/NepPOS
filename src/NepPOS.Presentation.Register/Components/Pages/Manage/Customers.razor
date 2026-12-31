@@ -43,6 +43,7 @@ else
                 </form>
                 <div class="pt-row">
                     <label class="check"><input type="checkbox" @bind="AccountsOnly" @bind:after="LoadAsync" /> Account customers only</label>
+                    <button class="chip @(BirthdayMonth is not null ? "on" : "")" @onclick="ToggleBirthdaysAsync">🎂 Birthdays in @DateTime.Now.ToString("MMMM")</button>
                 </div>
                 @if (List.Count == 0)
                 {
@@ -51,14 +52,14 @@ else
                 else
                 {
                     <table class="gc-table">
-                        <thead><tr><th>Customer</th><th>Phone</th><th class="num">Owes</th></tr></thead>
+                        <thead><tr><th>Customer</th><th>Phone</th><th class="num">@(BirthdayMonth is null ? "Owes" : "Birthday")</th></tr></thead>
                         <tbody>
                             @foreach (var c in List)
                             {
                                 <tr class="@(Edit?.Id == c.Id ? "on" : "") @(c.IsActive ? "" : "off")" @onclick="() => OpenAsync(c.Id)">
                                     <td><strong>@c.Name</strong><div class="sub">@c.Code@(string.IsNullOrWhiteSpace(c.Company) ? "" : " · " + c.Company)</div></td>
                                     <td>@c.Phone</td>
-                                    <td class="num">@(c.IsAccount ? c.Balance.ToString("C") : "")</td>
+                                    <td class="num">@(BirthdayMonth is not null && c.Birthday is { } bd ? bd.ToString("d MMM") : c.IsAccount ? c.Balance.ToString("C") : "")</td>
                                 </tr>
                             }
                         </tbody>
@@ -82,6 +83,12 @@ else
                     <label class="check"><input type="checkbox" @bind="Edit.SmsOffers" /> OK to send them offers by SMS (they said yes)</label>
                     <label>Their discount (% off every item without another discount, 0 = none)
                         <input type="number" min="0" max="@CustomerDiscount.MaxPercent" step="0.5" @bind="Edit.DiscountPercent" /></label>
+                    <label>Birthday (optional: the till shows 🎂 when it's near)
+                        <input type="date" @bind="Edit.Birthday" max="@DateTime.Now.ToString("yyyy-MM-dd")" /></label>
+                    @if (NepPOS.Application.Editions.EditionRules.HasTradePrices(Edition))
+                    {
+                        <label class="check"><input type="checkbox" @bind="Edit.TradePrices" /> Trade customer: pays trade prices (set on Products &amp; PLUs)</label>
+                    }
 
                     <h3>Account</h3>
                     <label class="check"><input type="checkbox" @bind="Edit.IsAccount" /> Can buy on account (pay later)</label>
@@ -275,6 +282,18 @@ else
         public bool IsActive { get; set; } = true;
         public bool SmsOffers { get; set; }
         public decimal DiscountPercent { get; set; }
+        public DateOnly? Birthday { get; set; }
+        public bool TradePrices { get; set; }
+    }
+
+    // ---- birthdays ----
+    private int? BirthdayMonth;
+    private NepPOS.Application.Editions.Edition Edition;
+
+    private async Task ToggleBirthdaysAsync()
+    {
+        BirthdayMonth = BirthdayMonth is null ? DateTime.Now.Month : null;
+        await LoadAsync();
     }
 
     // ---- purchase history ----
@@ -354,12 +373,15 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Edition = SettingsStore.Load().Edition;
         await LoadAsync();
         if (OpenId is { } id)
             await OpenAsync(id);
     }
 
-    private async Task LoadAsync() => List = await CustomerService.SearchAsync(Search, AccountsOnly, take: 200);
+    private async Task LoadAsync() => List = BirthdayMonth is { } month
+        ? await CustomerService.BirthdaysAsync(month)
+        : await CustomerService.SearchAsync(Search, AccountsOnly, take: 200);
 
     private void NewCustomer()
     {
@@ -375,7 +397,8 @@ else
         {
             Id = c.Id, Code = c.Code, Name = c.Name, Phone = c.Phone, Email = c.Email, Company = c.Company, Abn = c.Abn,
             Address = c.Address, Notes = c.Notes, IsAccount = c.IsAccount, CreditLimit = c.CreditLimit,
-            TermsDays = c.TermsDays, IsActive = c.IsActive, SmsOffers = c.SmsOffers, DiscountPercent = c.DiscountPercent
+            TermsDays = c.TermsDays, IsActive = c.IsActive, SmsOffers = c.SmsOffers, DiscountPercent = c.DiscountPercent,
+            Birthday = c.Birthday, TradePrices = c.TradePrices
         };
         (Adjusting, AdjustAmount, AdjustReason) = (false, 0, "");
         await LoadPurchasesAsync();
@@ -389,7 +412,7 @@ else
         {
             var saved = await CustomerService.SaveAsync(new CustomerInput(Edit.Id, Edit.Name, Edit.Phone, Edit.Email, Edit.Company,
                 Edit.Abn, Edit.Address, Edit.Notes, Edit.IsAccount, Edit.CreditLimit, Edit.TermsDays, Edit.IsActive, Edit.SmsOffers,
-                CustomerDiscount.Clamp(Edit.DiscountPercent)));
+                CustomerDiscount.Clamp(Edit.DiscountPercent), Edit.Birthday, Edit.TradePrices, ClearBirthday: Edit.Birthday is null));
             await Journal.WriteAsync(JournalEventType.SettingsChanged,
                 $"Customer {saved.Name} ({saved.Code}) {(Edit.Id is null ? "added" : "updated")} by {Session.Employee?.FullName}");
             (Message, IsError) = ($"{saved.Name} saved.", false);

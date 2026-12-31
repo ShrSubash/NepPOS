@@ -144,6 +144,9 @@ public sealed class SharedDataStore : ISharedDataStore
         if (p.PointsPerUnit is { } points) product.PointsPerUnit = points;
         if (p.ReorderPoint is not null) product.ReorderPoint = p.ReorderPoint;
         if (p.ReorderQuantity is not null) product.ReorderQuantity = p.ReorderQuantity;
+        if (p.AgeRestricted is { } restricted) product.AgeRestricted = restricted;
+        // Sent by newer registers only, always (null = no trade price), so a removed trade price is removed here too.
+        if (p.AgeRestricted is not null) product.TradePrice = p.TradePrice is > 0 ? p.TradePrice : null;
         // A web address is the same everywhere; a file path is the other PC's file (its picture comes from Head Office instead).
         if (p.ImageUrl is { } url && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
             product.ImageUrl = Cut(url, 500);
@@ -352,6 +355,10 @@ public sealed class SharedDataStore : ISharedDataStore
             customer.SmsOffers = sms;   // null: a website sign-up or an older register, which doesn't say
         if (c.DiscountPercent is { } percent)
             customer.DiscountPercent = NepPOS.Application.Customers.CustomerDiscount.Clamp(percent);
+        if (c.Birthday is { } birthday)
+            customer.Birthday = birthday;
+        if (c.TradePrices is { } trade)
+            customer.TradePrices = trade;
         customer.UpdatedUtc = updated;
         return true;
     }

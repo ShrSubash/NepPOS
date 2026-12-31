@@ -144,7 +144,9 @@ public sealed class OutboxMessage
             ImageUrl: Blank(product.ImageUrl),
             ExtraBarcodes: barcodes?.Where(b => b.VariantId is null).Select(b => b.Code).ToList(),
             PackBarcodes: barcodes?.Where(b => b.Variant is not null || b.VariantId is not null)
-                .Select(b => new PackBarcodeV1(PackKey(b, variants), b.Code)).Where(b => b.Pack is not null).ToList());
+                .Select(b => new PackBarcodeV1(PackKey(b, variants), b.Code)).Where(b => b.Pack is not null).ToList(),
+            TradePrice: product.TradePrice,
+            AgeRestricted: product.AgeRestricted);
 
         return new OutboxMessage(SyncEventTypes.ProductChanged, ProductChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
@@ -200,7 +202,8 @@ public sealed class OutboxMessage
         ArgumentNullException.ThrowIfNull(customer);
         var payload = new CustomerChangedV1(customer.Id, customer.Code, customer.Name, customer.Phone, customer.Email,
             customer.Company, customer.Abn, customer.Address, customer.Notes, customer.IsAccount, customer.CreditLimit,
-            customer.TermsDays, customer.IsActive, customer.CreatedUtc, customer.UpdatedUtc, customer.SmsOffers, customer.DiscountPercent);
+            customer.TermsDays, customer.IsActive, customer.CreatedUtc, customer.UpdatedUtc, customer.SmsOffers, customer.DiscountPercent,
+            customer.Birthday, customer.TradePrices);
         return new OutboxMessage(SyncEventTypes.CustomerChanged, CustomerChangedV1.Version,
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }

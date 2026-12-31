@@ -43,6 +43,12 @@ public sealed class Customer
     /// </summary>
     public decimal DiscountPercent { get; set; }
 
+    /// <summary>Their birthday, if they gave it: the till notices it when they're on a sale. Null = not known.</summary>
+    public DateOnly? Birthday { get; set; }
+
+    /// <summary>A trade (business) customer: pays a product's trade price where it has one (Manage → Products).</summary>
+    public bool TradePrices { get; set; }
+
     /// <summary>What they owe now, across all stores: charges less payments and credits (see <see cref="CustomerAccountEntry"/>).</summary>
     public decimal Balance { get; set; }
 

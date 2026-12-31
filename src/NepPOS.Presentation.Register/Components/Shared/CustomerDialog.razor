@@ -25,6 +25,7 @@
                 <label>Phone<input @bind="_new.Phone" inputmode="tel" autocomplete="off" /></label>
                 <label>Email<input @bind="_new.Email" type="email" autocomplete="off" /></label>
                 <label>Company<input @bind="_new.Company" autocomplete="off" /></label>
+                <label>Birthday (optional)<input type="date" @bind="_new.Birthday" max="@DateTime.Now.ToString("yyyy-MM-dd")" /></label>
             </div>
             <label class="cu-check"><input type="checkbox" @bind="_new.SmsOffers" /> OK to text them offers (ask first)</label>
             @if (IsManager)
@@ -158,6 +159,7 @@
         public string? Email { get; set; }
         public string? Company { get; set; }
         public bool SmsOffers { get; set; }
+        public DateOnly? Birthday { get; set; }
         public bool IsAccount { get; set; }
         public decimal CreditLimit { get; set; } = 500m;
         public int TermsDays { get; set; } = 30;
@@ -231,7 +233,7 @@
         try
         {
             var saved = await Customers.SaveAsync(new CustomerInput(null, _new.Name, _new.Phone, _new.Email, _new.Company,
-                null, null, null, IsManager && _new.IsAccount, _new.CreditLimit, _new.TermsDays, SmsOffers: _new.SmsOffers));
+                null, null, null, IsManager && _new.IsAccount, _new.CreditLimit, _new.TermsDays, SmsOffers: _new.SmsOffers, Birthday: _new.Birthday));
             await OnSelect.InvokeAsync(saved);
         }
         catch (InvalidOperationException ex)
