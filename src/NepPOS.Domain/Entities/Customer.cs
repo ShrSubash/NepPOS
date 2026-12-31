@@ -37,6 +37,12 @@ public sealed class Customer
     /// <summary>They said yes to offers by text (Manage → SMS offers sends only to these).</summary>
     public bool SmsOffers { get; set; }
 
+    /// <summary>
+    /// Their own discount, 0–50 %: taken off every item without another discount as soon as they're on the sale
+    /// (picked, or their card scanned). 0 = none.
+    /// </summary>
+    public decimal DiscountPercent { get; set; }
+
     /// <summary>What they owe now, across all stores: charges less payments and credits (see <see cref="CustomerAccountEntry"/>).</summary>
     public decimal Balance { get; set; }
 

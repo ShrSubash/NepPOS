@@ -154,6 +154,7 @@ public static class MauiProgram
 
         // Returns (scan the receipt) and gift cards / store credit (balances kept on this register).
         builder.Services.AddScoped<NepPOS.Application.Sales.IReturnsService, NepPOS.Infrastructure.Database.Sales.ReturnsService>();
+        builder.Services.AddScoped<NepPOS.Application.Customers.ICustomerHistoryService, NepPOS.Infrastructure.Database.Customers.CustomerHistoryService>();
         builder.Services.AddScoped<NepPOS.Application.Sales.IGiftCardService, NepPOS.Infrastructure.Database.Sales.GiftCardService>();
         builder.Services.AddScoped<NepPOS.Application.Customers.ICustomerService, NepPOS.Infrastructure.Database.Customers.CustomerService>();
         builder.Services.AddScoped<NepPOS.Application.Modifiers.IModifierService, NepPOS.Infrastructure.Database.Modifiers.ModifierService>();

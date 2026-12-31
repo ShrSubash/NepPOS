@@ -131,6 +131,16 @@ public sealed record SaleLineV1(
 /// </summary>
 public sealed record FoundSaleResponse(SyncEvent Sale, string StoreName, IReadOnlyList<ReturnedLineV1> Returned);
 
+/// <summary>
+/// GET /api/v1/sync/customers/{id}/sales?from=…&amp;to=…: a customer's sales and refunds on every register of the business
+/// in that time (newest first, at most 2,000), for their purchase history.
+/// </summary>
+public sealed record CustomerSalesResponse(IReadOnlyList<CustomerSaleV1> Sales, bool Capped);
+
+/// <summary>One of a customer's sales (or refunds, negative), with where it was made.</summary>
+public sealed record CustomerSaleV1(Guid SaleId, long InvoiceNumber, DateTimeOffset AtUtc, string StoreId, string RegisterId,
+    decimal Total, IReadOnlyList<SaleLineV1> Lines);
+
 /// <summary>Items of one line of a sale brought back on a register (<paramref name="Quantity"/> is positive).</summary>
 public sealed record ReturnedLineV1(Guid LineId, string StoreId, string RegisterId, int Quantity);
 
@@ -280,7 +290,8 @@ public sealed record CustomerChangedV1(
     bool IsActive,
     DateTime CreatedUtc,
     DateTime UpdatedUtc,
-    bool? SmsOffers = null)
+    bool? SmsOffers = null,
+    decimal? DiscountPercent = null)
 {
     public const int Version = 1;
 }

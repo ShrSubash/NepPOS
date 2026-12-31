@@ -204,3 +204,7 @@
 .sub { font-size: 0.82rem; color: #7a7e98; font-weight: 400; }
 .gc-table .pos { color: #17734a; }
 .settings-topbar { justify-content: space-between; }
+
+.chip.on { background: #c8102e; border-color: #c8102e; color: #fff; }
+.gc-totals small { display: block; font-size: .78rem; color: #6b7280; }
+.gc-totals strong { font-size: 1.15rem; }

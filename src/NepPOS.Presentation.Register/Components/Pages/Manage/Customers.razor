@@ -8,6 +8,7 @@
 @using NepPOS.Presentation.Register.Services
 @using NepPOS.Presentation.Register.Components.Shared
 @inject ICustomerService CustomerService
+@inject ICustomerHistoryService History
 @inject IJournal Journal
 @inject ILocalHardwareService Hardware
 @inject IRegisterSettingsStore SettingsStore
@@ -79,6 +80,8 @@ else
                     </div>
                     <label>Notes<input @bind="Edit.Notes" /></label>
                     <label class="check"><input type="checkbox" @bind="Edit.SmsOffers" /> OK to send them offers by SMS (they said yes)</label>
+                    <label>Their discount (% off every item without another discount, 0 = none)
+                        <input type="number" min="0" max="@CustomerDiscount.MaxPercent" step="0.5" @bind="Edit.DiscountPercent" /></label>
 
                     <h3>Account</h3>
                     <label class="check"><input type="checkbox" @bind="Edit.IsAccount" /> Can buy on account (pay later)</label>
@@ -93,9 +96,102 @@ else
                     <label class="check"><input type="checkbox" @bind="Edit.IsActive" /> Active</label>
                     <div class="test-row">
                         <button class="save-btn" @onclick="SaveAsync" disabled="@Busy">Save</button>
+                        @if (Edit.Id is not null)
+                        {
+                            <button class="chip" @onclick="PrintCardAsync" disabled="@Busy">🪪 Print card</button>
+                        }
                         <button class="chip" @onclick="() => Edit = null">Close</button>
                     </div>
+                    @if (Edit.Id is not null)
+                    {
+                        <p class="field-note">The card has their code (@Edit.Code) as a barcode. Scanning it at the till puts them on the sale@(Edit.DiscountPercent > 0 ? " with their discount" : "").</p>
+                    }
                 </section>
+
+                @if (Edit.Id is not null)
+                {
+                    <section class="card wide">
+                        <h2>Purchases <span class="hint">@(Purchases is { AllRegisters: false } ? "this register only: Head Office can't be reached" : "every register")</span></h2>
+                        <div class="pt-row">
+                            @foreach (var (label, key) in Periods)
+                            {
+                                var k = key;
+                                <button class="chip @(Period == k ? "on" : "")" @onclick="() => ShowPeriodAsync(k)">@label</button>
+                            }
+                        </div>
+                        @if (Purchases is null)
+                        {
+                            <p class="field-note">Loading…</p>
+                        }
+                        else if (Purchases.Purchases.Count == 0)
+                        {
+                            <p class="field-note">Nothing bought in this time.</p>
+                        }
+                        else if (Summary is { } sum)
+                        {
+                            <div class="gc-totals">
+                                <div><small>Spent</small><strong>@sum.Spent.ToString("C")</strong></div>
+                                <div><small>Visits</small><strong>@sum.Visits</strong></div>
+                                <div><small>Average visit</small><strong>@sum.Average.ToString("C")</strong></div>
+                                <div><small>Items</small><strong>@sum.Items</strong></div>
+                                <div><small>Last visit</small><strong>@(sum.LastVisit?.ToLocalTime().ToString("d MMM yyyy") ?? "–")</strong></div>
+                            </div>
+                            <div class="test-row">
+                                <button class="chip" @onclick="PrintSummaryAsync" disabled="@Busy">🖨 Print summary</button>
+                                @if (Purchases.Capped)
+                                {
+                                    <span class="field-note">Showing the latest 2,000 sales.</span>
+                                }
+                            </div>
+
+                            <h3>By @Grouping.ToString().ToLowerInvariant()</h3>
+                            <table class="gc-table">
+                                <thead><tr><th>@Grouping</th><th class="num">Visits</th><th class="num">Spent</th></tr></thead>
+                                <tbody>
+                                    @foreach (var row in sum.ByPeriod)
+                                    {
+                                        <tr><td>@row.Period</td><td class="num">@row.Visits</td><td class="num">@row.Spent.ToString("C")</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+
+                            <h3>Most bought</h3>
+                            <table class="gc-table">
+                                <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Spent</th></tr></thead>
+                                <tbody>
+                                    @foreach (var item in sum.TopItems)
+                                    {
+                                        <tr><td>@item.Name</td><td class="num">@item.Quantity</td><td class="num">@item.Total.ToString("C")</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+
+                            <h3>Every sale <span class="hint">tap one to see what was in it</span></h3>
+                            <table class="gc-table">
+                                <thead><tr><th>When</th><th>Invoice</th><th>Where</th><th class="num">Total</th></tr></thead>
+                                <tbody>
+                                    @foreach (var p in Purchases.Purchases)
+                                    {
+                                        var sale = p;
+                                        <tr class="@(OpenSale == sale.SaleId ? "on" : "")" @onclick="() => OpenSale = OpenSale == sale.SaleId ? null : sale.SaleId">
+                                            <td>@sale.AtUtc.ToLocalTime().ToString("d MMM yyyy h:mm tt")</td>
+                                            <td>#@sale.InvoiceNumber</td>
+                                            <td class="sub">@sale.Where</td>
+                                            <td class="num @(sale.Total < 0 ? "neg" : "")">@sale.Total.ToString("C")</td>
+                                        </tr>
+                                        @if (OpenSale == sale.SaleId)
+                                        {
+                                            @foreach (var item in sale.Items)
+                                            {
+                                                <tr><td colspan="2" class="sub">  @item.Quantity × @item.Name</td><td></td><td class="num sub">@item.Total.ToString("C")</td></tr>
+                                            }
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </section>
+                }
 
                 @if (Statement is { } st && (st.Customer.IsAccount || st.Entries.Count > 0))
                 {
@@ -178,6 +274,82 @@ else
         public int TermsDays { get; set; } = 30;
         public bool IsActive { get; set; } = true;
         public bool SmsOffers { get; set; }
+        public decimal DiscountPercent { get; set; }
+    }
+
+    // ---- purchase history ----
+    private static readonly (string Label, string Key)[] Periods =
+        { ("This week", "week"), ("This month", "month"), ("This year", "year"), ("Last 12 months", "12m"), ("Last 2 years", "2y") };
+    private string Period = "12m";
+    private CustomerHistory? Purchases;
+    private HistorySummary? Summary;
+    private Guid? OpenSale;
+
+    private HistoryGrouping Grouping => Period switch { "week" => HistoryGrouping.Week, "month" => HistoryGrouping.Week, "2y" => HistoryGrouping.Year, _ => HistoryGrouping.Month };
+
+    private (DateTimeOffset From, DateTimeOffset To, string Label) Range()
+    {
+        var now = DateTimeOffset.Now;
+        var today = new DateTimeOffset(now.Date, now.Offset);
+        return Period switch
+        {
+            "week" => (today.AddDays(-(((int)today.DayOfWeek + 6) % 7)), now, "This week"),
+            "month" => (new DateTimeOffset(new DateTime(now.Year, now.Month, 1), now.Offset), now, "This month (" + now.ToString("MMMM yyyy") + ")"),
+            "year" => (new DateTimeOffset(new DateTime(now.Year, 1, 1), now.Offset), now, "This year (" + now.Year + ")"),
+            "2y" => (now.AddYears(-2).AddDays(1), now, "Last 2 years"),
+            _ => (now.AddYears(-1), now, "Last 12 months")
+        };
+    }
+
+    private async Task ShowPeriodAsync(string period)
+    {
+        Period = period;
+        await LoadPurchasesAsync();
+    }
+
+    private async Task LoadPurchasesAsync()
+    {
+        if (Edit?.Id is not { } id) return;
+        (Purchases, Summary, OpenSale) = (null, null, null);
+        StateHasChanged();
+        var (from, to, _) = Range();
+        try
+        {
+            Purchases = await History.GetAsync(id, from.ToUniversalTime(), to.ToUniversalTime());
+            Summary = CustomerHistoryMath.Summarise(Purchases.Purchases, Grouping);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+        {
+            Purchases = new CustomerHistory(Array.Empty<CustomerPurchase>(), false);
+            (Message, IsError) = ("Couldn't load their purchases: " + ex.Message, true);
+        }
+    }
+
+    private async Task PrintCardAsync()
+    {
+        if (Statement?.Customer is not { } customer) return;
+        Busy = true;
+        try
+        {
+            var settings = SettingsStore.Load();
+            var result = await Hardware.PrintReceiptAsync(ReceiptBuilder.BuildCustomerCard(customer, settings.Store, settings.Printer.LineWidth));
+            (Message, IsError) = result.Succeeded ? ($"Card for {customer.Name} printed.", false) : (result.Message ?? "The card didn't print.", true);
+        }
+        finally { Busy = false; }
+    }
+
+    private async Task PrintSummaryAsync()
+    {
+        if (Statement?.Customer is not { } customer || Summary is null) return;
+        Busy = true;
+        try
+        {
+            var settings = SettingsStore.Load();
+            var document = ReceiptBuilder.BuildCustomerSummary(customer, Range().Label, Summary, settings.Store, settings.Printer.LineWidth, DateTime.Now);
+            var result = await Hardware.PrintReceiptAsync(document);
+            (Message, IsError) = result.Succeeded ? ("Summary printed.", false) : (result.Message ?? "The summary didn't print.", true);
+        }
+        finally { Busy = false; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -203,9 +375,10 @@ else
         {
             Id = c.Id, Code = c.Code, Name = c.Name, Phone = c.Phone, Email = c.Email, Company = c.Company, Abn = c.Abn,
             Address = c.Address, Notes = c.Notes, IsAccount = c.IsAccount, CreditLimit = c.CreditLimit,
-            TermsDays = c.TermsDays, IsActive = c.IsActive, SmsOffers = c.SmsOffers
+            TermsDays = c.TermsDays, IsActive = c.IsActive, SmsOffers = c.SmsOffers, DiscountPercent = c.DiscountPercent
         };
         (Adjusting, AdjustAmount, AdjustReason) = (false, 0, "");
+        await LoadPurchasesAsync();
     }
 
     private async Task SaveAsync()
@@ -215,7 +388,8 @@ else
         try
         {
             var saved = await CustomerService.SaveAsync(new CustomerInput(Edit.Id, Edit.Name, Edit.Phone, Edit.Email, Edit.Company,
-                Edit.Abn, Edit.Address, Edit.Notes, Edit.IsAccount, Edit.CreditLimit, Edit.TermsDays, Edit.IsActive, Edit.SmsOffers));
+                Edit.Abn, Edit.Address, Edit.Notes, Edit.IsAccount, Edit.CreditLimit, Edit.TermsDays, Edit.IsActive, Edit.SmsOffers,
+                CustomerDiscount.Clamp(Edit.DiscountPercent)));
             await Journal.WriteAsync(JournalEventType.SettingsChanged,
                 $"Customer {saved.Name} ({saved.Code}) {(Edit.Id is null ? "added" : "updated")} by {Session.Employee?.FullName}");
             (Message, IsError) = ($"{saved.Name} saved.", false);
