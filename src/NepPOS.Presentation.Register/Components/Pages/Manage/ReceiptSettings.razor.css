@@ -222,3 +222,10 @@
         font-size: 0;
         cursor: pointer;
     }
+
+/* QR codes on receipts */
+.qr-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+.qr-caption { flex: 1 1 12rem; min-height: 2.6rem; }
+.qr-url { flex: 2 1 18rem; min-height: 2.6rem; }
+.qr-bad { flex-basis: 100%; font-size: .9rem; }
+.qr-ideas { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .4rem; }

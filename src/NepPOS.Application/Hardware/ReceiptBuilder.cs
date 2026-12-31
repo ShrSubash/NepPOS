@@ -147,6 +147,9 @@ public static class ReceiptBuilder
             foreach (var part in Wrap(receiptNote.Trim(), lineWidth))
                 lines.Add(new ReceiptLine(part, ReceiptAlign.Center));
 
+        // ---- the shop's QR codes (website, app, social media), last ----
+        AddLinks(lines, store, lineWidth);
+
         return new ReceiptDocument(lineWidth, lines);
     }
 
@@ -396,6 +399,21 @@ public static class ReceiptBuilder
         lines.Add(new ReceiptLine(""));
         lines.Add(new ReceiptLine("Signed " + new string('_', Math.Max(10, lineWidth - 7))));
         return new ReceiptDocument(lineWidth, lines);
+    }
+
+    /// <summary>The store's QR codes, each with its caption above it (Manage → Receipt &amp; printer).</summary>
+    private static void AddLinks(List<ReceiptLine> lines, StoreProfile store, int lineWidth)
+    {
+        foreach (var link in store.Links.Take(ReceiptLink.MaxLinks))
+        {
+            if (ReceiptLink.Clean(link.Url) is not { } url)
+                continue;
+            lines.Add(new ReceiptLine(""));
+            if (!string.IsNullOrWhiteSpace(link.Caption))
+                foreach (var part in Wrap(link.Caption.Trim(), lineWidth))
+                    lines.Add(new ReceiptLine(part, ReceiptAlign.Center, Bold: true));
+            lines.Add(new ReceiptLine(url, ReceiptAlign.Center, Qr: true));
+        }
     }
 
     /// <summary>

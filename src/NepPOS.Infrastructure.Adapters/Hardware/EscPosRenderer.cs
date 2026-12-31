@@ -33,6 +33,11 @@ public static class EscPosRenderer
                 bytes.AddRange(Code128(line.Text));
                 continue;
             }
+            if (line.Qr)
+            {
+                bytes.AddRange(QrCode(line.Text));
+                continue;
+            }
 
             bytes.AddRange(new byte[] { Esc, (byte)'a', line.Align switch
             {
@@ -76,6 +81,32 @@ public static class EscPosRenderer
             (byte)'{', (byte)'B'        // code set B: letters, digits and '-'
         };
         bytes.AddRange(text);
+        bytes.Add(Lf);
+        bytes.AddRange(new byte[] { Esc, (byte)'a', 0 });
+        return bytes.ToArray();
+    }
+
+    /// <summary>
+    /// A centred QR code (GS ( k, model 2, error correction M), about 3 cm wide on 80 mm paper: big enough for any
+    /// phone camera. Printers without QR support skip the commands, so nothing else on the receipt is affected.
+    /// </summary>
+    public static byte[] QrCode(string data, byte moduleSize = 6)
+    {
+        var text = ToPrinterText(data);
+        if (text.Length is 0 or > 300)
+            throw new ArgumentException("A receipt QR code holds 1 to 300 characters.", nameof(data));
+
+        var store = text.Length + 3;
+        var bytes = new List<byte>(text.Length + 40)
+        {
+            Esc, (byte)'a', 1,                                                   // centre
+            Gs, (byte)'(', (byte)'k', 4, 0, 0x31, 0x41, 0x32, 0x00,             // model 2
+            Gs, (byte)'(', (byte)'k', 3, 0, 0x31, 0x43, moduleSize,             // dot size of each square
+            Gs, (byte)'(', (byte)'k', 3, 0, 0x31, 0x45, 0x31,                   // error correction M (15%)
+            Gs, (byte)'(', (byte)'k', (byte)(store % 256), (byte)(store / 256), 0x31, 0x50, 0x30   // store the data…
+        };
+        bytes.AddRange(text);
+        bytes.AddRange(new byte[] { Gs, (byte)'(', (byte)'k', 3, 0, 0x31, 0x51, 0x30 });   // …and print it
         bytes.Add(Lf);
         bytes.AddRange(new byte[] { Esc, (byte)'a', 0 });
         return bytes.ToArray();

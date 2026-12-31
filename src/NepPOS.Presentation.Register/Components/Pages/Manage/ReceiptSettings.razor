@@ -58,6 +58,33 @@ else
             </section>
 
             <section class="card">
+                <h2>QR codes on receipts <span class="hint">at the bottom of every receipt: your website, app, social media</span></h2>
+                <p class="field-note">Customers scan them with their phone camera. Up to @ReceiptLink.MaxLinks. Change a link any time: the next receipt prints the new one. Then Save and use 🖨️ Test print below.</p>
+                @foreach (var link in Form.Links)
+                {
+                    var row = link;
+                    <div class="qr-row">
+                        <input class="qr-caption" @bind="row.Caption" maxlength="40" placeholder="What it is, e.g. Order online" />
+                        <input class="qr-url" @bind="row.Url" maxlength="@ReceiptLink.MaxUrlLength" placeholder="hamrogrocerymarket.com.au" inputmode="url" />
+                        <button class="chip" @onclick="() => Form.Links.Remove(row)" aria-label="Remove this QR code">✕</button>
+                        @if (!string.IsNullOrWhiteSpace(row.Url) && ReceiptLink.Clean(row.Url) is null)
+                        {
+                            <span class="neg qr-bad">That isn't a web link.</span>
+                        }
+                    </div>
+                }
+                @if (Form.Links.Count < ReceiptLink.MaxLinks)
+                {
+                    <div class="qr-ideas">
+                        @foreach (var (caption, hint) in LinkIdeas)
+                        {
+                            <button class="chip" @onclick="() => Form.Links.Add(new LinkRow { Caption = caption, Url = hint })">+ @caption</button>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="card">
                 <h2>Your logo <span class="hint">on the sign-in screen, instead of NepPOS's (this register)</span></h2>
                 <div class="logo-row">
                     <div class="logo-preview">
@@ -414,6 +441,24 @@ else
         IsError = true;
     }
 
+    /// <summary>One QR code being edited.</summary>
+    private sealed class LinkRow
+    {
+        public string Caption { get; set; } = "";
+        public string Url { get; set; } = "";
+    }
+
+    /// <summary>Quick starts: the caption, and the start of the link to finish.</summary>
+    private static readonly (string Caption, string Url)[] LinkIdeas =
+    {
+        ("Order online", "https://"),
+        ("Get our app", "https://play.google.com/store/apps/details?id="),
+        ("Follow us on Facebook", "https://facebook.com/"),
+        ("Follow us on Instagram", "https://instagram.com/"),
+        ("Follow us on TikTok", "https://tiktok.com/@"),
+        ("Review us on Google", "https://g.page/r/")
+    };
+
     /// <summary>Editable copy of the settings (the settings records themselves are immutable).</summary>
     private sealed class SettingsForm
     {
@@ -423,6 +468,7 @@ else
         public string Address2 { get; set; } = "";
         public string Phone { get; set; } = "";
         public string Footer { get; set; } = "";
+        public List<LinkRow> Links { get; set; } = new();
         public PrinterMode Mode { get; set; }
         public string PrinterName { get; set; } = "";
         public int LineWidth { get; set; } = 48;
@@ -459,6 +505,7 @@ else
             Address2 = s.Store.AddressLines.ElementAtOrDefault(1) ?? "",
             Phone = s.Store.Phone,
             Footer = s.Store.Footer,
+            Links = s.Store.Links.Select(l => new LinkRow { Caption = l.Caption, Url = l.Url }).ToList(),
             Mode = s.Printer.Mode,
             PrinterName = s.Printer.PrinterName,
             LineWidth = s.Printer.LineWidth is 32 or 42 or 48 ? s.Printer.LineWidth : 48,
@@ -479,7 +526,13 @@ else
                 Abn = Abn.Trim(),
                 AddressLines = new[] { Address1.Trim(), Address2.Trim() }.Where(a => a.Length > 0).ToArray(),
                 Phone = Phone.Trim(),
-                Footer = Footer.Trim()
+                Footer = Footer.Trim(),
+                Links = Links
+                    .Select(l => (Caption: l.Caption.Trim(), Url: ReceiptLink.Clean(l.Url)))
+                    .Where(l => l.Url is not null)
+                    .Take(ReceiptLink.MaxLinks)
+                    .Select(l => new ReceiptLink(l.Caption, l.Url!))
+                    .ToArray()
             },
             Printer = new PrinterSettings
             {
