@@ -19,7 +19,9 @@ public static class ReceiptBuilder
     private static readonly CultureInfo Au = CultureInfo.GetCultureInfo("en-AU");
 
     /// <param name="receiptNote">Printed under the barcode (e.g. "Keep this receipt for returns and exchanges").</param>
-    public static ReceiptDocument Build(SaleTransaction sale, StoreProfile store, int lineWidth, bool reprint = false, string? receiptNote = null)
+    /// <param name="orderHeading">"Order 23" or "Table 5" (Hospitality), printed large at the top. Null = none.</param>
+    public static ReceiptDocument Build(SaleTransaction sale, StoreProfile store, int lineWidth, bool reprint = false, string? receiptNote = null,
+        string? orderHeading = null)
     {
         ArgumentNullException.ThrowIfNull(sale);
         ArgumentNullException.ThrowIfNull(store);
@@ -30,6 +32,12 @@ public static class ReceiptBuilder
 
         var lines = new List<ReceiptLine>();
         var separator = new ReceiptLine(new string('-', lineWidth));
+
+        if (!string.IsNullOrWhiteSpace(orderHeading))
+        {
+            lines.Add(new ReceiptLine(orderHeading.Trim().ToUpperInvariant(), ReceiptAlign.Center, Bold: true, Large: true));
+            lines.Add(separator);
+        }
 
         // ---- seller ----
         if (!string.IsNullOrWhiteSpace(store.BusinessName))

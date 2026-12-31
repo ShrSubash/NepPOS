@@ -1,0 +1,45 @@
+@using NepPOS.Domain.Entities
+
+@* Hospitality: every table, busy ones in red with their total and how long they've been open. Tap one to open it. *@
+<div class="rd-overlay">
+    <div class="rd-shell tb-shell">
+        <div class="rd-head">
+            <h2>🍽 Tables</h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+        </div>
+        <div class="tb-grid">
+            @foreach (var table in Tables)
+            {
+                var t = table;
+                var open = Open.TryGetValue(t, out var held) ? held : null;
+                <button class="tb-table @(open is null ? "" : "busy") @(string.Equals(Current, t, StringComparison.OrdinalIgnoreCase) ? "current" : "")"
+                        @onclick="() => OnPick.InvokeAsync(t)">
+                    <strong>@t</strong>
+                    @if (open is not null)
+                    {
+                        <span>@open.Total.ToString("C")</span>
+                        <small>@Minutes(open) min · @open.ItemCount item(s)</small>
+                    }
+                    else
+                    {
+                        <small>free</small>
+                    }
+                </button>
+            }
+        </div>
+        <p class="rd-muted">Open a table, add items, then 🔔 Send: the dockets print and the table stays open until it's paid. Tap a red table to add more or pay.</p>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Tables { get; set; } = Array.Empty<string>();
+
+    /// <summary>Tables with an order on them: the table name → its held order.</summary>
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, HeldSale> Open { get; set; } = new Dictionary<string, HeldSale>();
+
+    [Parameter] public string? Current { get; set; }
+    [Parameter] public EventCallback<string> OnPick { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private static int Minutes(HeldSale held) => Math.Max(0, (int)(DateTime.UtcNow - DateTime.SpecifyKind(held.HeldUtc, DateTimeKind.Utc)).TotalMinutes);
+}

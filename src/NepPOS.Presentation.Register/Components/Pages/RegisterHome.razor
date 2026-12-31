@@ -16,6 +16,7 @@
 @using NepPOS.Application.Modifiers
 @using NepPOS.Application.Laybys
 @using NepPOS.Application.Editions
+@using NepPOS.Application.Hospitality
 @using System.Text.Json
 @using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
@@ -204,7 +205,7 @@
 
         <div class="order-panel">
             <div class="order-header">
-                <span>Current order</span>
+                <span>@(CurrentTable is { } table ? HospitalityRules.TableLabel(table) : "Current order")</span>
                 @if (SaleCustomer is null)
                 {
                     <button class="add-customer" @onclick="() => ShowCustomer = true" disabled="@Paying">＋ Add customer</button>
@@ -309,6 +310,23 @@
                     {
                         <button class="fn-btn fn-secondary" @onclick="NoSaleAsync" disabled="@Paying">No sale</button>
                     }
+                    @if (IsHospitality)
+                    {
+                        <button class="fn-btn fn-secondary" @onclick="OpenTablesAsync" disabled="@Paying">🍽 Tables</button>
+                        @if (CurrentTable is not null)
+                        {
+                            <button class="fn-btn fn-secondary" @onclick="SendTableAsync" disabled="@(Paying || CartLines.Count == 0)">🔔 Send</button>
+                        }
+                        @if (Settings.Hospitality.Tips)
+                        {
+                            <button class="fn-btn fn-secondary" @onclick="() => AmountFor = false" disabled="@(Paying || GoodsFull <= 0)">＋ Tip</button>
+                        }
+                        <button class="fn-btn fn-secondary" @onclick="() => AmountFor = true" disabled="@(Paying || GrandTotal <= 0)">÷ Split</button>
+                        @if (Settings.Hospitality.OrderNumbers)
+                        {
+                            <button class="fn-btn fn-secondary" @onclick="() => ShowCall = true" disabled="@Paying">📣 Call</button>
+                        }
+                    }
                     @if (EditionRules.HasLayby(Settings.Edition))
                     {
                         <button class="fn-btn fn-secondary" @onclick="() => ShowLayby = true" disabled="@Paying">🧾 Lay-by</button>
@@ -334,6 +352,7 @@
         <TenderPanel Sale="ActiveSale"
                      Customer="SaleCustomer"
                      CompleteSale="CompleteSaleAsync"
+                     OrderHeading="@(IsHospitality ? new Func<long, string?>(OrderHeadingFor) : null)"
                      OnFinished="FinishSale"
                      OnCancel="CancelCharge" />
     }
@@ -375,6 +394,23 @@
     @if (ApprovalFor is { } approval)
     {
         <ManagerApprovalDialog What="@approval.What" OnApproved="ApprovedAsync" OnClose="() => ApprovalFor = null" />
+    }
+
+    @if (ShowTables)
+    {
+        <TablesDialog Tables="HospitalityRules.TableNames(Settings.Hospitality)" Open="OpenTables" Current="@CurrentTable"
+                      OnPick="PickTableAsync" OnClose="() => ShowTables = false" />
+    }
+
+    @if (AmountFor is { } split)
+    {
+        <HospitalityAmountDialog Split="split" Total="@(split ? GrandTotal : GoodsTotal)"
+                                 OnTip="AddTip" OnSplit="SplitBill" OnClose="() => AmountFor = null" />
+    }
+
+    @if (ShowCall)
+    {
+        <CallOrderDialog Recent="RecentOrders" OnCall="CallOrder" OnClose="() => ShowCall = false" />
     }
 
     @if (ShowLayby)
@@ -762,6 +798,7 @@
 
         CartLines.Clear();
         (SaleCustomer, SaleDiscount, SaleDiscountReason, SurchargeOff, SurchargeOn) = (null, 0, null, false, false);
+        CurrentTable = null;
         HeldCount++;
         ScanError = null;
         ScanNote = $"{label} is on hold. Tap Recall when they're back.";
@@ -789,13 +826,15 @@
         CartLines = cart.Lines;
         (SaleDiscount, SaleDiscountReason, SurchargeOff, SurchargeOn) = (cart.SaleDiscount, cart.SaleDiscountReason, cart.SurchargeOff, cart.SurchargeOn);
         SaleCustomer = cart.CustomerId is { } customerId ? await Customers.GetAsync(customerId) : null;
+        CurrentTable = HospitalityRules.TableOf(recalled.Label);
         HeldCount = Math.Max(0, HeldCount - 1);
         await Journal.WriteAsync(JournalEventType.SaleRecalled, $"{recalled.Label} recalled ({recalled.Total:C})", amount: recalled.Total);
         ScanError = null;
         ScanNote = $"{recalled.Label} is back on the screen.";
     }
 
-    private static bool IsGoods(CartLine l) => !l.IsReturn && l.GiftCardCode is null && l.Sku != AccountPayment.Sku && l.Category != LaybyRules.Category;
+    private static bool IsGoods(CartLine l) => !l.IsReturn && l.GiftCardCode is null && l.Sku != AccountPayment.Sku && l.Category != LaybyRules.Category
+        && l.Sku != HospitalityRules.TipSku;
 
     /// <summary>Negative when more comes back than is bought: a refund.</summary>
     private decimal GrandTotal => CartLines.Sum(l => l.Total) - DiscountTotal + SurchargeAmount;
@@ -1039,6 +1078,170 @@
     {
         foreach (var line in CartLines.Where(l => l.RetailPrice is not null && !l.PriceChanged && !l.IsReturn))
             line.UnitPrice = IsTrade && line.TradeUnitPrice is { } trade ? trade : line.RetailPrice!.Value;
+    }
+
+    // ---- hospitality: tables, dockets, order numbers, tips ----
+
+    private bool IsHospitality => EditionRules.HasHospitality(Settings.Edition);
+
+    /// <summary>The table this order is for (Hospitality), or null for a counter order.</summary>
+    private string? CurrentTable;
+    private bool ShowTables;
+    private bool ShowCall;
+
+    /// <summary>Null = closed; false = add a tip; true = split the bill.</summary>
+    private bool? AmountFor;
+
+    private IReadOnlyDictionary<string, HeldSale> OpenTables = new Dictionary<string, HeldSale>();
+
+    /// <summary>This till's latest counter order numbers, newest first (📣 Call).</summary>
+    private readonly List<int> RecentOrders = new();
+    private Guid? _docketsFor;
+
+    private async Task OpenTablesAsync()
+    {
+        Held = await HeldSales.ListAsync();
+        HeldCount = Held.Count;
+        OpenTables = Held
+            .Select(h => (Table: HospitalityRules.TableOf(h.Label), Held: h))
+            .Where(x => x.Table is not null)
+            .GroupBy(x => x.Table!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Held, StringComparer.OrdinalIgnoreCase);
+        ShowTables = true;
+    }
+
+    /// <summary>A busy table comes back on the screen; a free one takes the order on the screen (or a new one).</summary>
+    private async Task PickTableAsync(string table)
+    {
+        ShowTables = false;
+        if (OpenTables.TryGetValue(table, out var held))
+        {
+            if (CartLines.Count > 0)
+            {
+                ScanError = string.Equals(CurrentTable, table, StringComparison.OrdinalIgnoreCase)
+                    ? $"{HospitalityRules.TableLabel(table)} is already on the screen."
+                    : "Send, hold or pay the order on the screen first.";
+                return;
+            }
+            await RecallAsync(held);
+            return;
+        }
+        if (CurrentTable is not null && CartLines.Count > 0 && !string.Equals(CurrentTable, table, StringComparison.OrdinalIgnoreCase))
+        {
+            ScanError = $"Send {HospitalityRules.TableLabel(CurrentTable)} first.";
+            return;
+        }
+        CurrentTable = table;
+        ScanError = null;
+        ScanNote = CartLines.Count > 0
+            ? $"This order is now for {HospitalityRules.TableLabel(table)}. Tap 🔔 Send when it's ready for the kitchen."
+            : $"{HospitalityRules.TableLabel(table)}: add the items, then tap 🔔 Send.";
+    }
+
+    /// <summary>Prints what the kitchen and bar don't have yet, and keeps the table open (held) until it's paid.</summary>
+    private async Task SendTableAsync()
+    {
+        if (CurrentTable is not { } table || CartLines.Count == 0) return;
+        var label = HospitalityRules.TableLabel(table);
+        var printed = await PrintNewItemsAsync(label);
+        if (!await HoldCurrentAsync(label))
+            return;
+        ScanNote = printed.Length == 0 ? $"{label} saved. Nothing new for the kitchen." : $"{label} sent: {printed}. The table stays open until it's paid.";
+    }
+
+    /// <summary>Paid: dockets for anything not sent yet (a counter order gets its number), once per sale.</summary>
+    private void AfterHospitalitySale(Guid saleId, long invoice)
+    {
+        if (_docketsFor == saleId) return;   // a retried save
+        _docketsFor = saleId;
+        var heading = OrderHeadingFor(invoice) ?? $"Invoice {invoice}";
+        if (CurrentTable is null && Settings.Hospitality.OrderNumbers)
+        {
+            var number = HospitalityRules.OrderNumber(invoice);
+            RecentOrders.Remove(number);
+            RecentOrders.Insert(0, number);
+            if (RecentOrders.Count > 12) RecentOrders.RemoveAt(RecentOrders.Count - 1);
+            Display.ShowOrderNumber(number);
+        }
+        else
+            Display.ShowOrderNumber(null);
+        _ = PrintNewItemsAsync(heading);
+    }
+
+    /// <summary>"Order 23" for a counter sale (when order numbers are on), "Table 5" for a table.</summary>
+    private string? OrderHeadingFor(long invoice) =>
+        CurrentTable is { } table ? HospitalityRules.TableLabel(table)
+        : Settings.Hospitality.OrderNumbers ? $"Order {HospitalityRules.OrderNumber(invoice)}"
+        : null;
+
+    /// <summary>
+    /// Prints each station's docket for the quantities it hasn't had yet and marks them sent. Never throws: a docket
+    /// printer problem is shown, and the sale goes on. Returns what was sent ("kitchen 3, bar 2") or "".
+    /// </summary>
+    private async Task<string> PrintNewItemsAsync(string heading)
+    {
+        var settings = Settings.Hospitality;
+        var pending = CartLines
+            .Where(l => IsGoods(l) && l.Quantity > l.Sent)
+            .Select(l => (Line: l, Station: HospitalityRules.StationFor(l.Category, settings)))
+            .Where(x => x.Station != DocketStation.None)
+            .ToList();
+        var sent = new List<string>();
+        foreach (var group in pending.GroupBy(x => x.Station))
+        {
+            var items = group.Select(x => new DocketItem(x.Line.Quantity - x.Line.Sent, x.Line.Name, x.Line.Category)).ToList();
+            var addition = group.Any(x => x.Line.Sent > 0);
+            try
+            {
+                var docket = HospitalityRules.BuildDocket(group.Key, heading, SaleCustomer?.Name, items, DateTime.Now,
+                    Session.Employee?.FullName, Settings.Printer.LineWidth, addition);
+                var result = await Hardware.PrintDocketAsync(HospitalityRules.PrinterFor(group.Key, settings), docket);
+                if (!result.Succeeded)
+                {
+                    ScanError = $"{group.Key} docket didn't print: {result.Message}";
+                    continue;
+                }
+                foreach (var x in group)
+                    x.Line.Sent = x.Line.Quantity;
+                sent.Add($"{group.Key.ToString().ToLowerInvariant()} {items.Sum(i => i.Quantity)}");
+            }
+            catch (Exception ex)
+            {
+                ScanError = $"{group.Key} docket didn't print: {ex.Message}";
+            }
+        }
+        await InvokeAsync(StateHasChanged);
+        return string.Join(", ", sent);
+    }
+
+    private void AddTip(decimal amount)
+    {
+        AmountFor = null;
+        if (amount <= 0) return;
+        var existing = CartLines.FirstOrDefault(l => l.Sku == HospitalityRules.TipSku);
+        if (existing is not null)
+            CartLines.Remove(existing);
+        CartLines.Add(new CartLine
+        {
+            Key = "TIP", Sku = HospitalityRules.TipSku, Name = "Tip", UnitPrice = decimal.Round(amount, 2), PackUnits = 1, Quantity = 1,
+            GstRate = 0m, Category = HospitalityRules.TipCategory, MaxQuantity = 1
+        });
+        ScanNote = $"{amount:C} tip added (GST-free). Thank you!";
+    }
+
+    private void SplitBill(int people)
+    {
+        AmountFor = null;
+        var shares = HospitalityRules.Split(GrandTotal, people);
+        ScanNote = $"Split {people} ways: {shares[^1]:C} each{(shares[0] != shares[^1] ? $" (first pays {shares[0]:C})" : "")}. Type each amount on the Charge screen.";
+        OpenCharge();
+    }
+
+    private void CallOrder(int number)
+    {
+        ShowCall = false;
+        Display.CallOrder(number);
+        ScanNote = $"Order {number} called on the customer display.";
     }
 
     // ---- lay-by ----
@@ -1294,8 +1497,13 @@
     }
 
     // Called by the tender panel once fully paid. If it throws, the panel shows "Retry Save".
-    private Task<long> CompleteSaleAsync(TenderSession tender) =>
-        Checkout.CompleteSaleAsync(ActiveSale!, tender);
+    private async Task<long> CompleteSaleAsync(TenderSession tender)
+    {
+        var invoice = await Checkout.CompleteSaleAsync(ActiveSale!, tender);
+        if (IsHospitality)
+            AfterHospitalitySale(ActiveSale!.Id, invoice);
+        return invoice;
+    }
 
     private Task<long> CompleteRefundAsync(RefundSession refund) =>
         Checkout.CompleteSaleAsync(ActiveRefund!, refund);
@@ -1311,6 +1519,7 @@
         (SurchargeOff, SurchargeOn) = (false, false);
         SaleCustomer = null;
         AgeConfirmed = false;
+        CurrentTable = null;
         (SaleDiscount, SaleDiscountReason) = (0, null);
         Settings = SettingsStore.Load();
         _ = ReloadPromotionsAsync();
@@ -1536,6 +1745,7 @@
         CartLines.Clear();
         ClearReturn();
         SaleCustomer = null;
+        CurrentTable = null;
         (SaleDiscount, SaleDiscountReason) = (0, null);
         (SurchargeOff, SurchargeOn) = (false, false);
 
@@ -1723,6 +1933,9 @@
         /// them when a trade customer is put on or taken off. Null on other lines (packs, labels, returns…).</summary>
         public decimal? RetailPrice { get; init; }
         public decimal? TradeUnitPrice { get; init; }
+
+        /// <summary>Hospitality: how many of this line the kitchen or bar already has a docket for.</summary>
+        public int Sent { get; set; }
 
         /// <summary>An item from a lay-by being collected: its price and discount were agreed when it started.</summary>
         public bool FromLayby { get; init; }

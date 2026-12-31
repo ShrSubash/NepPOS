@@ -81,11 +81,33 @@ public sealed class CustomerDisplayState
         Changed?.Invoke();
     }
 
+    /// <summary>Hospitality: the order number of the sale just paid, shown with "Thank you". Null = none.</summary>
+    public int? OrderNumber { get; private set; }
+
+    /// <summary>"Order 23 is ready": shown over everything until <see cref="CalledUntilUtc"/>.</summary>
+    public int? CalledOrder { get; private set; }
+    public DateTime CalledUntilUtc { get; private set; }
+
+    public void ShowOrderNumber(int? number)
+    {
+        lock (_gate)
+            OrderNumber = number;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Calls an order on the customer display for <paramref name="seconds"/>.</summary>
+    public void CallOrder(int number, int seconds = 60)
+    {
+        lock (_gate)
+            (CalledOrder, CalledUntilUtc) = (number, DateTime.UtcNow.AddSeconds(seconds));
+        Changed?.Invoke();
+    }
+
     /// <summary>Back to the welcome screen (new sale started with an empty basket).</summary>
     public void Clear()
     {
         lock (_gate)
-            (Mode, Lines, Total, Savings, Paid, Change) = (DisplayMode.Idle, Array.Empty<DisplayLine>(), 0, 0, 0, 0);
+            (Mode, Lines, Total, Savings, Paid, Change, OrderNumber) = (DisplayMode.Idle, Array.Empty<DisplayLine>(), 0, 0, 0, 0, null);
         Changed?.Invoke();
     }
 }

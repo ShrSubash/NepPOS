@@ -59,6 +59,19 @@ public sealed class LocalHardwareService : ILocalHardwareService
         }, cancellationToken);
     }
 
+    public async Task<HardwareResult> PrintDocketAsync(string printerName, ReceiptDocument docket, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(docket);
+        if (string.IsNullOrWhiteSpace(printerName))
+            return HardwareResult.Failed("No docket printer is set up (Manage → Hospitality).");
+
+        return await RunAsync("print docket", printerName, () =>
+        {
+            RawPrinterQueue.Send(printerName, EscPosRenderer.Render(docket), "NepPOS docket");
+            return null;
+        }, cancellationToken);
+    }
+
     public async Task<HardwareResult> PrintLabelsAsync(IReadOnlyList<AddressLabel> labels, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(labels);

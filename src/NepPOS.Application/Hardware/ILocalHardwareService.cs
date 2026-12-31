@@ -12,6 +12,9 @@ public interface ILocalHardwareService
 
     Task<HardwareResult> OpenCashDrawerAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>A kitchen or bar docket on that thermal printer (Manage → Hospitality). Never throws.</summary>
+    Task<HardwareResult> PrintDocketAsync(string printerName, ReceiptDocument docket, CancellationToken cancellationToken = default);
+
     /// <summary>Prints address labels on the label printer (one label per page), at its label size.</summary>
     Task<HardwareResult> PrintLabelsAsync(IReadOnlyList<AddressLabel> labels, CancellationToken cancellationToken = default);
 }

@@ -161,6 +161,9 @@ public sealed record RegisterSettings
 
     /// <summary>Lay-by deposit, weeks and cancellation fee (Manage → Payment types).</summary>
     public Laybys.LaybySettings Laybys { get; init; } = new();
+
+    /// <summary>Kitchen and bar printers, tables, order numbers and tips (Manage → Hospitality).</summary>
+    public Hospitality.HospitalitySettings Hospitality { get; init; } = new();
 }
 
 /// <summary>A second screen that faces the customer: what they're buying, the total and their change.</summary>

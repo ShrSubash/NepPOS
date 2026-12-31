@@ -53,6 +53,7 @@ public static class ManageNav
         new ManageSection("Store setup", new[]
         {
             new ManageItem("Till options", "Customer display, price barcodes and email receipts", "manage/till-options", "monitor"),
+            new ManageItem("Hospitality", "Kitchen and bar dockets, tables, order numbers and tips", "manage/hospitality", "printer"),
             new ManageItem("Receipt & printer", "Store details on receipts, printer and cash drawer", "manage/receipt-settings", "printer"),
             new ManageItem("Email", "Who gets the end-of-day report by email", "manage/email", "mail"),
             new ManageItem("SMS offers", "Text an offer to customers who said yes", "manage/sms", "message"),

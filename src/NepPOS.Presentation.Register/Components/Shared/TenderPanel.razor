@@ -31,6 +31,10 @@
                     <div class="muted">Cash rounding @_session.RoundingAdjustment.ToString("+0.00;-0.00", CultureInfo.InvariantCulture)</div>
                 }
                 <div class="muted">Invoice #@_invoiceNumber</div>
+                @if (OrderHeading?.Invoke(_invoiceNumber) is { } orderHeading)
+                {
+                    <div class="done-amount">@orderHeading</div>
+                }
                 @if (!string.IsNullOrEmpty(_hardwareMessage))
                 {
                     <div class="msg @(_hardwareError ? "error" : "")">@_hardwareMessage</div>
@@ -246,6 +250,9 @@
 
     /// <summary>Payments already settled elsewhere (a website order's online payment), added before the cashier takes the rest.</summary>
     [Parameter] public Action<TenderSession>? Prepay { get; set; }
+
+    /// <summary>Hospitality: "Order 23" or "Table 5" for this invoice, printed big on the receipt and shown when paid. Null = none.</summary>
+    [Parameter] public Func<long, string?>? OrderHeading { get; set; }
 
     private TenderSession _session = default!;
     private int _prepaidCount;
@@ -647,7 +654,7 @@
         try
         {
             var settings = SettingsStore.Load();
-            var receipt = ReceiptBuilder.Build(Sale, settings.Store, settings.Printer.LineWidth, reprint: false, settings.Returns.ReceiptNote);
+            var receipt = ReceiptBuilder.Build(Sale, settings.Store, settings.Printer.LineWidth, reprint: false, settings.Returns.ReceiptNote, OrderHeading?.Invoke(_invoiceNumber));
             await EmailOutbox.QueueAsync(NepPOS.Application.Email.ReceiptEmail.Build(receipt, settings.Store.BusinessName, _invoiceNumber, _emailTo));
             await Journal.WriteAsync(JournalEventType.ReceiptReprinted, $"Receipt #{_invoiceNumber} emailed", Sale.Id, _invoiceNumber);
             (_hardwareMessage, _hardwareError) = ($"Receipt sent to {_emailTo.Trim()}.", false);
@@ -675,7 +682,7 @@
         {
             var settings = SettingsStore.Load();
             var reprint = _receiptPrinted;
-            var receipt = ReceiptBuilder.Build(Sale, settings.Store, settings.Printer.LineWidth, reprint, settings.Returns.ReceiptNote);
+            var receipt = ReceiptBuilder.Build(Sale, settings.Store, settings.Printer.LineWidth, reprint, settings.Returns.ReceiptNote, OrderHeading?.Invoke(_invoiceNumber));
             var result = await Hardware.PrintReceiptAsync(receipt);
 
             if (result.Succeeded)

@@ -1,0 +1,142 @@
+@page "/manage/hospitality"
+@layout ManageLayout
+@using NepPOS.Application.Hardware
+@using NepPOS.Application.Hospitality
+@using NepPOS.Application.Journal
+@using NepPOS.Domain.Enums
+@inject IRegisterSettingsStore SettingsStore
+@inject IPrinterDirectory Printers
+@inject ILocalHardwareService Hardware
+@inject IJournal Journal
+
+@* Hospitality edition: kitchen and bar dockets, tables, order numbers and tips. *@
+<div class="settings-shell">
+    <div class="settings-topbar">
+        <span class="brand-text">Hospitality</span>
+        <button class="save-btn" @onclick="SaveAsync">Save</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <div class="msg @(IsError ? "error" : "")">@Message</div>
+    }
+
+    <div class="settings-body">
+        <section class="card">
+            <h2>Kitchen dockets <span class="hint">food prints here as soon as it's sent or paid</span></h2>
+            <label>Kitchen printer
+                <select @bind="Form.KitchenPrinter">
+                    <option value="">None</option>
+                    @foreach (var name in Installed)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+            <label>Kitchen departments (one per line; empty = everything not sent to the bar)
+                <textarea rows="3" @bind="Form.KitchenDepartments" placeholder="Food&#10;Breakfast&#10;Lunch"></textarea></label>
+            <div class="test-row"><button class="chip" disabled="@(Form.KitchenPrinter.Length == 0)" @onclick="() => TestAsync(DocketStation.Kitchen)">🖨 Test kitchen docket</button></div>
+        </section>
+
+        <section class="card">
+            <h2>Bar dockets <span class="hint">coffee and drinks</span></h2>
+            <label>Bar printer
+                <select @bind="Form.BarPrinter">
+                    <option value="">None</option>
+                    @foreach (var name in Installed)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+            <label>Bar departments (one per line)
+                <textarea rows="3" @bind="Form.BarDepartments" placeholder="Coffee&#10;Drinks"></textarea></label>
+            <div class="test-row"><button class="chip" disabled="@(Form.BarPrinter.Length == 0)" @onclick="() => TestAsync(DocketStation.Bar)">🖨 Test bar docket</button></div>
+            <span class="field-note">@Installed.Count printer(s) found in Windows. A docket printer is any thermal receipt printer (USB or network).</span>
+        </section>
+
+        <section class="card">
+            <h2>Tables <span class="hint">🍽 Tables on the sale screen</span></h2>
+            <label>Table names (one per line)
+                <textarea rows="6" @bind="Form.Tables" placeholder="1&#10;2&#10;Patio 1"></textarea></label>
+            <span class="field-note">Open a table, add items, then 🔔 Send: the kitchen gets the docket and the table stays open until it's paid.</span>
+        </section>
+
+        <section class="card">
+            <h2>Counter</h2>
+            <label class="check"><input type="checkbox" @bind="Form.OrderNumbers" /> Order numbers (1–100) on the receipt, the docket and the customer display</label>
+            <label class="check"><input type="checkbox" @bind="Form.Tips" /> ＋ Tip button on the sale screen (tips are GST-free, in their own "Tips" department)</label>
+        </section>
+    </div>
+</div>
+
+@code {
+    private sealed class HospitalityForm
+    {
+        public string KitchenPrinter { get; set; } = "";
+        public string KitchenDepartments { get; set; } = "";
+        public string BarPrinter { get; set; } = "";
+        public string BarDepartments { get; set; } = "";
+        public string Tables { get; set; } = "";
+        public bool OrderNumbers { get; set; } = true;
+        public bool Tips { get; set; } = true;
+
+        public HospitalitySettings ToSettings() => new()
+        {
+            KitchenPrinter = KitchenPrinter.Trim(), KitchenDepartments = KitchenDepartments.Trim(),
+            BarPrinter = BarPrinter.Trim(), BarDepartments = BarDepartments.Trim(),
+            Tables = string.Join("\n", HospitalityRules.Lines(Tables)), OrderNumbers = OrderNumbers, Tips = Tips
+        };
+    }
+
+    private HospitalityForm Form = new();
+    private List<string> Installed = new();
+    private string? Message;
+    private bool IsError;
+
+    protected override void OnInitialized()
+    {
+        var h = SettingsStore.Load().Hospitality;
+        Form = new HospitalityForm
+        {
+            KitchenPrinter = h.KitchenPrinter, KitchenDepartments = h.KitchenDepartments, BarPrinter = h.BarPrinter,
+            BarDepartments = h.BarDepartments, Tables = h.Tables, OrderNumbers = h.OrderNumbers, Tips = h.Tips
+        };
+        try { Installed = Printers.GetInstalledPrinters().ToList(); }
+        catch (Exception) { Installed = new(); }
+        foreach (var name in new[] { h.KitchenPrinter, h.BarPrinter }.Where(n => n.Length > 0 && !Installed.Contains(n)))
+            Installed.Add(name);
+    }
+
+    private async Task SaveAsync()
+    {
+        var settings = Form.ToSettings();
+        if (HospitalityRules.TableNames(settings).Count == 0)
+        {
+            (Message, IsError) = ("Add at least one table (or leave the default 1 to 12).", true);
+            return;
+        }
+        try
+        {
+            var current = SettingsStore.Load();
+            SettingsStore.Save(current with { Hospitality = settings });
+            await Journal.WriteAsync(JournalEventType.SettingsChanged,
+                $"Hospitality saved: kitchen {(settings.KitchenPrinter.Length > 0 ? settings.KitchenPrinter : "none")}, bar {(settings.BarPrinter.Length > 0 ? settings.BarPrinter : "none")}, {HospitalityRules.TableNames(settings).Count} tables");
+            (Message, IsError) = ("Saved.", false);
+        }
+        catch (Exception)
+        {
+            (Message, IsError) = ("Could not save the settings. Details are in the log file.", true);
+        }
+    }
+
+    private async Task TestAsync(DocketStation station)
+    {
+        var settings = Form.ToSettings();
+        var docket = HospitalityRules.BuildDocket(station, "Test docket", null,
+            new[] { new DocketItem(2, "Flat white (Soy, Large)", null), new DocketItem(1, "Big breakfast (No mushrooms)", null) },
+            DateTime.Now, "NepPOS", SettingsStore.Load().Printer.LineWidth);
+        var result = await Hardware.PrintDocketAsync(HospitalityRules.PrinterFor(station, settings), docket);
+        (Message, IsError) = result.Succeeded ? ("Test docket printed.", false) : (result.Message ?? "It didn't print.", true);
+    }
+}
