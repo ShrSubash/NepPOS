@@ -34,9 +34,39 @@ public sealed class HeadOfficeDbContext : DbContext
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<TenantLicence> TenantLicences => Set<TenantLicence>();
     public DbSet<LicenceSigningKey> LicenceSigningKeys => Set<LicenceSigningKey>();
+    public DbSet<Support.SupportTicket> SupportTickets => Set<Support.SupportTicket>();
+    public DbSet<Support.SupportReply> SupportReplies => Set<Support.SupportReply>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Support.SupportTicket>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.StoreCode).HasMaxLength(20);
+            entity.Property(e => e.RegisterCode).HasMaxLength(20);
+            entity.Property(e => e.Subject).HasMaxLength(120);
+            entity.Property(e => e.Message).HasMaxLength(4000);
+            entity.Property(e => e.Category).HasMaxLength(60);
+            entity.Property(e => e.ContactName).HasMaxLength(100);
+            entity.Property(e => e.ContactPhone).HasMaxLength(30);
+            entity.Property(e => e.Details).HasMaxLength(8000);
+            entity.Property(e => e.Status).HasMaxLength(20);
+            entity.HasIndex(e => new { e.TenantId, e.UpdatedUtc });
+            entity.HasIndex(e => new { e.StoreId, e.CreatedUtc });
+            entity.HasIndex(e => e.Status);
+        });
+
+        modelBuilder.Entity<Support.SupportReply>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Author).HasMaxLength(100);
+            entity.Property(e => e.Text).HasMaxLength(4000);
+            entity.HasOne<Support.SupportTicket>().WithMany().HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(e => e.TicketId);
+        });
+
         modelBuilder.Entity<Tenant>(entity =>
         {
             entity.HasKey(t => t.Id);

@@ -1,0 +1,321 @@
+@using System.Text.RegularExpressions
+@using NepPOS.Application.Editions
+@using NepPOS.Application.Help
+@using NepPOS.Application.Support
+@using NepPOS.Application.Abstractions
+@using NepPOS.Contracts.Support
+@using NepPOS.Presentation.Register.Services
+@inject ISupportService Support
+@inject RegisterTerminal Terminal
+@inject AppUpdateService Updates
+@inject CurrentUserSession Session
+
+@*
+    ❓ Help: ask "how do I…?" and get the steps from the NepPOS user guide (built into the till: works with no internet).
+    Report a problem sends a ticket to NepPOS support through Head Office (it waits in the outbox when offline);
+    My tickets shows support's answers.
+*@
+<div class="rd-overlay">
+    <div class="rd-shell hp-shell">
+        <div class="rd-head">
+            <h2>❓ Help</h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+        </div>
+
+        <div class="hp-tabs">
+            <button class="rd-chip @(_tab == Tab.Ask ? "on" : "")" @onclick="() => _tab = Tab.Ask">💬 Ask</button>
+            <button class="rd-chip @(_tab == Tab.Report ? "on" : "")" @onclick="() => _tab = Tab.Report">🛠 Report a problem</button>
+            <button class="rd-chip @(_tab == Tab.Tickets ? "on" : "")" @onclick="ShowTicketsAsync">📨 My tickets</button>
+        </div>
+
+        @if (_tab == Tab.Report)
+        {
+            <div class="hp-form">
+                @if (_sentId is not null)
+                {
+                    <div class="rd-msg">Thanks, it's sent to NepPOS support. If the internet is down it goes as soon as it's back. Answers show under 📨 My tickets.</div>
+                    <button class="rd-btn" @onclick="NewReport">Report something else</button>
+                }
+                else
+                {
+                    @if (_reportProblem is not null)
+                    {
+                        <div class="rd-msg error">@_reportProblem</div>
+                    }
+                    <label>What's it about?
+                        <select @bind="_category">
+                            @foreach (var c in SupportCategories.All)
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </select>
+                    </label>
+                    <label>In a few words<input @bind="_subject" maxlength="120" placeholder="Receipt printer stopped printing" /></label>
+                    <label>What happened? What were you doing?
+                        <textarea rows="5" @bind="_message" maxlength="4000" placeholder="I tapped Charge, paid by card, and the receipt didn't print. The printer light is green."></textarea></label>
+                    <div class="hp-row">
+                        <label>Your name<input @bind="_contactName" maxlength="100" /></label>
+                        <label>Phone to call back<input @bind="_contactPhone" inputmode="tel" maxlength="30" /></label>
+                    </div>
+                    <p class="rd-muted">The till adds its version, store and register, and the latest errors from its log, so support can see what went wrong. Never type a card number or a PIN here.</p>
+                    <button class="rd-btn primary" disabled="@_busy" @onclick="SendReportAsync">Send to NepPOS support</button>
+                }
+            </div>
+        }
+        else if (_tab == Tab.Tickets)
+        {
+            <div class="hp-chat">
+                @if (_reportProblem is not null)
+                {
+                    <div class="rd-msg error">@_reportProblem</div>
+                }
+                @if (_tickets is null)
+                {
+                    <p class="rd-muted">@(_loadingTickets ? "Loading…" : "Can't reach Head Office right now, so answers can't be shown. Your reports still go when the internet is back.")</p>
+                }
+                else if (_tickets.Count == 0)
+                {
+                    <p class="rd-muted">No tickets from this store yet.</p>
+                }
+                else
+                {
+                    @foreach (var t in _tickets)
+                    {
+                        var ticket = t;
+                        <div class="hp-ticket">
+                            <button class="hp-ticket-head" @onclick="() => _openTicket = _openTicket == ticket.Id ? null : ticket.Id">
+                                <strong>@ticket.Subject</strong>
+                                <span class="hp-status @ticket.Status.ToLowerInvariant()">@(ticket.Status == SupportStatus.Answered ? "Answered ✓" : ticket.Status)</span>
+                                <small>@ticket.UpdatedUtc.ToLocalTime().ToString("d MMM h:mm tt") · @ticket.RegisterCode</small>
+                            </button>
+                            @if (_openTicket == ticket.Id)
+                            {
+                                <div class="hp-msg me">@ticket.Message</div>
+                                @foreach (var r in ticket.Replies)
+                                {
+                                    <div class="hp-msg @(r.FromSupport ? "bot" : "me")"><small>@r.Author · @r.AtUtc.ToLocalTime().ToString("d MMM h:mm tt")</small><br />@r.Text</div>
+                                }
+                                @if (ticket.Status != SupportStatus.Closed)
+                                {
+                                    <form class="rd-find" @onsubmit="() => ReplyAsync(ticket)">
+                                        <input @bind="_reply" placeholder="Add more, or answer support" maxlength="4000" />
+                                        <button class="rd-btn" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_reply))">Send</button>
+                                    </form>
+                                }
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+        else
+        {
+        <div class="hp-chat" @ref="_chat">
+            <div class="hp-msg bot">
+                <p>Hi@(string.IsNullOrWhiteSpace(FirstName) ? "" : " " + FirstName)! Ask me how to do something, for example <em>"how do I add a customer?"</em></p>
+                <div class="hp-chips">
+                    @foreach (var t in Popular)
+                    {
+                        var topic = t;
+                        <button class="rd-chip" @onclick="() => Show(topic.Title, topic)">@topic.Title</button>
+                    }
+                </div>
+            </div>
+
+            @foreach (var m in _messages)
+            {
+                if (m.Question is { } q)
+                {
+                    <div class="hp-msg me">@q</div>
+                }
+                <div class="hp-msg bot">
+                    @if (m.Topic is { } topic)
+                    {
+                        <h3>@topic.Title</h3>
+                        <ol>
+                            @foreach (var step in topic.Steps)
+                            {
+                                <li>@Rich(step)</li>
+                            }
+                        </ol>
+                        @if (topic.Note is { Length: > 0 } note)
+                        {
+                            <p class="hp-note">@Rich(note)</p>
+                        }
+                        @if (topic.NeedsManager && !IsManager)
+                        {
+                            <p class="hp-note">This needs a manager or the owner.</p>
+                        }
+                        @if (topic.Href is { } href && IsManager)
+                        {
+                            <button class="rd-btn hp-open" @onclick="() => OnOpenPage.InvokeAsync(href)">Open it now ›</button>
+                        }
+                    }
+                    else
+                    {
+                        <p>I couldn't find that in the guide. Try other words (for example "refund", "gift card", "close the day"), or tap 🛠 Report a problem.</p>
+                    }
+                    @if (m.Related.Count > 0)
+                    {
+                        <div class="hp-chips">
+                            <span class="rd-muted">@(m.Topic is null ? "Did you mean:" : "Also:")</span>
+                            @foreach (var r in m.Related)
+                            {
+                                var other = r;
+                                <button class="rd-chip" @onclick="() => Show(other.Title, other)">@other.Title</button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <form class="rd-find" @onsubmit="AskAsync">
+            <input @bind="_question" @bind:event="oninput" placeholder="How do I…?" autocomplete="off" maxlength="200" />
+            <button class="rd-btn primary" type="submit" disabled="@string.IsNullOrWhiteSpace(_question)">Ask</button>
+        </form>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public Edition Edition { get; set; }
+    [Parameter] public bool IsManager { get; set; }
+    [Parameter] public string? FirstName { get; set; }
+
+    /// <summary>A Manage page from an answer ("manage/customers"): the screen behind goes there.</summary>
+    [Parameter] public EventCallback<string> OnOpenPage { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    // ---- Report a problem / My tickets ----
+    private enum Tab { Ask, Report, Tickets }
+    private Tab _tab = Tab.Ask;
+    private string _category = SupportCategories.All[0];
+    private string _subject = "";
+    private string _message = "";
+    private string? _contactName;
+    private string? _contactPhone;
+    private string? _reportProblem;
+    private Guid? _sentId;
+    private bool _busy;
+    private IReadOnlyList<SupportTicketRow>? _tickets;
+    private bool _loadingTickets;
+    private Guid? _openTicket;
+    private string _reply = "";
+
+    protected override void OnInitialized() => _contactName = Session.Employee?.FullName;
+
+    private void NewReport() => (_sentId, _subject, _message, _reportProblem) = (null, "", "", null);
+
+    private async Task SendReportAsync()
+    {
+        var report = new SupportReport(_subject, _message, _category, _contactName, _contactPhone);
+        if (SupportRules.Problem(report) is { } problem)
+        {
+            _reportProblem = problem;
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var details = SupportRules.Details(Terminal.StoreId, Terminal.RegisterId, Updates.Status.CurrentVersion,
+                EditionRules.Label(Edition), Session.Employee?.FullName, Session.Employee?.Role.ToString(), DateTime.Now, TodaysLog());
+            _sentId = await Support.ReportAsync(report, details);
+            _reportProblem = null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _reportProblem = ex.Message;
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>Today's log file (read while NepPOS is still writing to it). Empty when there isn't one.</summary>
+    private static IEnumerable<string> TodaysLog()
+    {
+        try
+        {
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NepPOS", "Logs");
+            var file = new DirectoryInfo(folder).EnumerateFiles("neppos-*.log").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+            if (file is null) return Array.Empty<string>();
+            using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var lines = new List<string>();
+            while (reader.ReadLine() is { } line)
+                lines.Add(line);
+            return lines.Count > 5000 ? lines.Skip(lines.Count - 5000).ToList() : lines;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    private async Task ShowTicketsAsync()
+    {
+        _tab = Tab.Tickets;
+        _loadingTickets = true;
+        _tickets = null;
+        StateHasChanged();
+        try { _tickets = await Support.MyTicketsAsync(); }
+        finally { _loadingTickets = false; }
+    }
+
+    private async Task ReplyAsync(SupportTicketRow ticket)
+    {
+        _busy = true;
+        try
+        {
+            await Support.ReplyAsync(ticket.Id, _reply, $"{Session.Employee?.FullName} ({Terminal.StoreId} / {Terminal.RegisterId})");
+            _reply = "";
+            _tickets = await Support.MyTicketsAsync();
+            _openTicket = ticket.Id;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _reportProblem = ex.Message;
+        }
+        finally { _busy = false; }
+    }
+
+    private sealed record Message(string? Question, HelpTopic? Topic, IReadOnlyList<HelpTopic> Related);
+
+    private static readonly string[] PopularIds = { "add-customer", "return", "charge", "gift-card-balance", "end-of-day", "hold-recall" };
+
+    private readonly List<Message> _messages = new();
+    private string _question = "";
+    private ElementReference _chat;
+
+    private IEnumerable<HelpTopic> Popular =>
+        PopularIds.Select(id => HelpAssistant.TopicsFor(Edition).FirstOrDefault(t => t.Id == id)).OfType<HelpTopic>();
+
+    private async Task AskAsync()
+    {
+        var question = _question.Trim();
+        if (question.Length == 0) return;
+        _question = "";
+        var answer = HelpAssistant.Ask(question, Edition);
+        _messages.Add(new Message(question, answer.Best, answer.Related));
+        await ScrollAsync();
+    }
+
+    private void Show(string title, HelpTopic topic)
+    {
+        var related = HelpAssistant.Ask(title, Edition).Related.Where(r => r.Id != topic.Id).Take(3).ToList();
+        _messages.Add(new Message(title, topic, related));
+        _ = ScrollAsync();
+    }
+
+    private async Task ScrollAsync()
+    {
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("eval", "document.querySelector('.hp-chat')?.scrollTo({top: 1e9, behavior: 'smooth'})"); }
+        catch (Exception) { /* scrolling is a nicety */ }
+    }
+
+    /// <summary>"Tap **Hold**" → "Tap <b>Hold</b>", with everything else shown as plain text.</summary>
+    private static MarkupString Rich(string text) =>
+        new(Regex.Replace(System.Net.WebUtility.HtmlEncode(text), @"\*\*(.+?)\*\*", "<strong>$1</strong>"));
+}

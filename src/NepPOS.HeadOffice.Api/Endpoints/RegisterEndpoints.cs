@@ -299,6 +299,7 @@ public static class RegisterEndpoints
         var sharedChanges = new List<SyncEvent>();
         var stockChanges = new List<(ReceivedEvent Row, StockChangedV1 Stock)>();
         var orderChanges = new List<NepPOS.Contracts.Orders.WebOrderStatusV1>();
+        var tickets = new List<NepPOS.Contracts.Support.SupportTicketV1>();
 
         var eventIds = events.Select(e => e.EventId).Distinct().ToList();
         var sequences = events.Select(e => e.Sequence).Distinct().ToList();
@@ -337,6 +338,7 @@ public static class RegisterEndpoints
                     stockProblem = "A stock change needs a productId.";
             }
             var orderProblem = WebOrderProjection.Read(e, out var orderStatus);
+            var ticketProblem = NepPOS.HeadOffice.Api.Support.SupportTickets.Check(e, out var ticket);
 
             var problem = e switch
             {
@@ -352,6 +354,7 @@ public static class RegisterEndpoints
                 _ when sharedProblem is not null => sharedProblem,
                 _ when stockProblem is not null => stockProblem,
                 _ when orderProblem is not null => orderProblem,
+                _ when ticketProblem is not null => ticketProblem,
                 _ => null
             };
             if (problem is not null)
@@ -381,6 +384,8 @@ public static class RegisterEndpoints
                 stockChanges.Add((row, stock));
             if (orderStatus is not null)
                 orderChanges.Add(orderStatus);
+            if (ticket is not null)
+                tickets.Add(ticket);
             usedSequences.Add(e.Sequence);
             known.Add(new { e.EventId, caller.RegisterId });
             accepted.Add(e.EventId);
@@ -412,6 +417,8 @@ public static class RegisterEndpoints
         }
         foreach (var status in orderChanges)
             await WebOrderProjection.ApplyAsync(db, caller.TenantId, status, ct);
+        foreach (var t in tickets)
+            await NepPOS.HeadOffice.Api.Support.SupportTickets.AddAsync(db, caller, t, ct);
         foreach (var shared in sharedChanges)
             await SharedAccounts.ApplyAsync(db, caller.TenantId, shared.EventId, shared.Type, shared.Payload,
                 $"{caller.StoreCode} / {caller.RegisterCode}", ct);

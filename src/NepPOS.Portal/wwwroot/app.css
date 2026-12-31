@@ -446,3 +446,19 @@ qr-code svg { display: block; width: 100%; height: 100%; }
 
 /* A friendly note (e.g. "the sign-in page had expired"). */
 .notice { margin: 0 0 14px; padding: 10px 12px; border-radius: var(--radius); background: var(--indigo-soft); color: var(--ink-2); font-size: 0.9rem; }
+
+/* Support tickets */
+.ticket-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.ticket-row { cursor: pointer; }
+.ticket-open, .ticket-answered, .ticket-closed { white-space: nowrap; }
+.tag.ticket-open { background: #fdecec; color: #b42323; }
+.tag.ticket-answered { background: #e8f0ff; color: #003893; }
+.tag.ticket-closed { background: #eef0f4; color: #6b6f8a; }
+.ticket-thread { display: flex; flex-direction: column; gap: 10px; padding: 6px 0 10px; }
+.ticket-msg { padding: 10px 14px; border-radius: 10px; max-width: 760px; }
+.ticket-msg.shop { background: #f4f5f9; }
+.ticket-msg.support { background: #e8f0ff; margin-left: 40px; }
+.ticket-text { white-space: pre-wrap; margin-top: 4px; }
+.ticket-details { white-space: pre-wrap; font-size: 0.8rem; background: #f8f9fb; padding: 10px; border-radius: 8px; max-height: 320px; overflow: auto; }
+.ticket-thread textarea { width: 100%; max-width: 760px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.ticket-actions { display: flex; gap: 8px; }

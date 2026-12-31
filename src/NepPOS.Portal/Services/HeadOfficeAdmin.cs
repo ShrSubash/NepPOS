@@ -119,6 +119,19 @@ public sealed class HeadOfficeAdmin
     public Task<AdminResult<bool>> ChangePasswordAsync(Guid id, string current, string next, CancellationToken ct = default) =>
         SendAsync<bool>(HttpMethod.Post, $"staff/{id}/password", new ChangePasswordRequest(current, next), ct);
 
+    // ---- Support tickets (❓ Help → Report a problem on the registers) ----
+
+    /// <summary>Tickets, newest change first: every business's, or one's; open ones only when <paramref name="openOnly"/>.</summary>
+    public Task<AdminResult<List<NepPOS.Contracts.Support.SupportTicketRow>>> SupportTicketsAsync(Guid? businessId, bool openOnly, CancellationToken ct = default) =>
+        GetAsync<List<NepPOS.Contracts.Support.SupportTicketRow>>(
+            $"support?status={(openOnly ? "open" : "all")}{(businessId is { } id ? $"&tenantId={id}" : "")}", ct);
+
+    public Task<AdminResult<bool>> ReplyToTicketAsync(Guid ticketId, string text, string? author, CancellationToken ct = default) =>
+        SendAsync<bool>(HttpMethod.Post, $"support/{ticketId}/reply", new NepPOS.Contracts.Support.SupportReplyRequest(text, author), ct);
+
+    public Task<AdminResult<bool>> SetTicketStatusAsync(Guid ticketId, string status, CancellationToken ct = default) =>
+        SendAsync<bool>(HttpMethod.Post, $"support/{ticketId}/status", new NepPOS.Contracts.Support.SupportStatusRequest(status), ct);
+
     // ---- Plumbing ----
 
     private Task<AdminResult<T>> GetAsync<T>(string path, CancellationToken ct) => SendAsync<T>(HttpMethod.Get, path, null, ct);

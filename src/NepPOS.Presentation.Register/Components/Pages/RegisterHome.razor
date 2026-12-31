@@ -72,6 +72,7 @@
                         <button role="menuitem" disabled="@ClockBusy" @onclick="UserClockAsync">
                             @(ClockedInSince is { } since ? $"🕑 Clock out (in since {since.ToLocalTime():h:mm tt})" : "🕑 Clock in")
                         </button>
+                        <button role="menuitem" @onclick="() => (ShowUserMenu, ShowHelp) = (false, true)">❓ Help</button>
                         <button role="menuitem" @onclick="UserSignOutAsync">↩ Sign out</button>
                     </div>
                 }
@@ -394,6 +395,13 @@
     @if (ApprovalFor is { } approval)
     {
         <ManagerApprovalDialog What="@approval.What" OnApproved="ApprovedAsync" OnClose="() => ApprovalFor = null" />
+    }
+
+    @if (ShowHelp)
+    {
+        <HelpDialog Edition="Settings.Edition" IsManager="@(Session.Employee?.Role >= EmployeeRole.Manager)"
+                    FirstName="@Session.Employee?.FullName.Split(' ')[0]"
+                    OnOpenPage='href => Nav.NavigateTo("/" + href)' OnClose="() => ShowHelp = false" />
     }
 
     @if (ShowTables)
@@ -1083,6 +1091,9 @@
     // ---- hospitality: tables, dockets, order numbers, tips ----
 
     private bool IsHospitality => EditionRules.HasHospitality(Settings.Edition);
+
+    /// <summary>❓ Help (in the menu under the name): the user guide's steps, on the till.</summary>
+    private bool ShowHelp;
 
     /// <summary>The table this order is for (Hospitality), or null for a counter order.</summary>
     private string? CurrentTable;
@@ -1862,7 +1873,7 @@
     [JSInvokable]
     public async Task OnScanned(string code)
     {
-        if (string.IsNullOrWhiteSpace(code) || Paying || ShowReturn || ShowGiftCard || ShowRecall || ShowCustomer || ShowLayby || PendingAge is not null || ApprovalFor is not null
+        if (string.IsNullOrWhiteSpace(code) || Paying || ShowReturn || ShowGiftCard || ShowRecall || ShowCustomer || ShowLayby || ShowHelp || PendingAge is not null || ApprovalFor is not null
             || DiscountFor is not null || UnknownBarcode is not null || Keyboard.IsVisible)
             return;
         await InvokeAsync(async () =>

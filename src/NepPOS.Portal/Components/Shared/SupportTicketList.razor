@@ -1,0 +1,134 @@
+@using NepPOS.Contracts.Support
+@inject HeadOfficeAdmin HeadOffice
+
+@*
+    Problems reported from registers (❓ Help → Report a problem). Open one to read it and its details (version,
+    edition, recent errors), answer it (the register shows the answer), or close it.
+*@
+<ProblemMessage Text="@_problem" />
+
+<div class="ticket-filter">
+    <label><input type="checkbox" @bind="_openOnly" @bind:after="LoadAsync" /> Open and answered only</label>
+    <button class="btn btn-small" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (_tickets is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_tickets.Count == 0)
+{
+    <p class="muted">No tickets@(_openOnly ? " open" : "").</p>
+}
+else
+{
+    <table class="table">
+        <thead><tr>@if (BusinessId is null) { <th>Business</th> }<th>Ticket</th><th>From</th><th>Status</th><th>Updated</th></tr></thead>
+        <tbody>
+            @foreach (var t in _tickets)
+            {
+                var ticket = t;
+                <tr class="ticket-row" @onclick="() => Toggle(ticket.Id)">
+                    @if (BusinessId is null)
+                    {
+                        <td><a href="businesses/@ticket.BusinessId" @onclick:stopPropagation="true">@ticket.BusinessName</a></td>
+                    }
+                    <td><strong>@ticket.Subject</strong><div class="sub">@ticket.Category</div></td>
+                    <td>@ticket.StoreCode / @ticket.RegisterCode<div class="sub">@ticket.ContactName @ticket.ContactPhone</div></td>
+                    <td><span class="tag ticket-@ticket.Status.ToLowerInvariant()">@ticket.Status</span></td>
+                    <td>@ticket.UpdatedUtc.ToLocalTime().ToString("d MMM h:mm tt")</td>
+                </tr>
+                @if (_open == ticket.Id)
+                {
+                    <tr>
+                        <td colspan="@(BusinessId is null ? 5 : 4)">
+                            <div class="ticket-thread">
+                                <div class="ticket-msg shop">
+                                    <div class="sub">@ticket.ContactName · @ticket.CreatedUtc.ToLocalTime().ToString("d MMM yyyy h:mm tt")</div>
+                                    <div class="ticket-text">@ticket.Message</div>
+                                </div>
+                                @foreach (var r in ticket.Replies)
+                                {
+                                    <div class="ticket-msg @(r.FromSupport ? "support" : "shop")">
+                                        <div class="sub">@r.Author · @r.AtUtc.ToLocalTime().ToString("d MMM yyyy h:mm tt")</div>
+                                        <div class="ticket-text">@r.Text</div>
+                                    </div>
+                                }
+                                <details>
+                                    <summary class="sub">Details from the register</summary>
+                                    <pre class="ticket-details">@ticket.Details</pre>
+                                </details>
+                                <textarea rows="3" @bind="_reply" placeholder="Your answer: the register shows it under ❓ Help → My tickets"></textarea>
+                                <div class="ticket-actions">
+                                    <button class="btn btn-primary btn-small" disabled="@(_busy || string.IsNullOrWhiteSpace(_reply))" @onclick="() => ReplyAsync(ticket)">Send answer</button>
+                                    @if (ticket.Status != SupportStatus.Closed)
+                                    {
+                                        <button class="btn btn-small" disabled="@_busy" @onclick="() => StatusAsync(ticket, SupportStatus.Closed)">Close ticket</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-small" disabled="@_busy" @onclick="() => StatusAsync(ticket, SupportStatus.Open)">Open again</button>
+                                    }
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    /// <summary>One business's tickets; null = every business.</summary>
+    [Parameter] public Guid? BusinessId { get; set; }
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private List<SupportTicketRow>? _tickets;
+    private bool _openOnly = true;
+    private Guid? _open;
+    private string _reply = "";
+    private bool _busy;
+    private string? _problem;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await HeadOffice.SupportTicketsAsync(BusinessId, _openOnly);
+        (_tickets, _problem) = (result.Value ?? new List<SupportTicketRow>(), result.Problem);
+    }
+
+    private void Toggle(Guid id) => (_open, _reply) = (_open == id ? null : id, "");
+
+    private async Task ReplyAsync(SupportTicketRow ticket)
+    {
+        _busy = true;
+        try
+        {
+            var name = AuthState is null ? null : (await AuthState).User.FindFirstValue(ClaimTypes.Name);
+            var result = await HeadOffice.ReplyToTicketAsync(ticket.Id, _reply.Trim(), string.IsNullOrWhiteSpace(name) ? "NepPOS support" : $"{name} (NepPOS support)");
+            _problem = result.Problem;
+            if (result.Ok)
+            {
+                _reply = "";
+                await LoadAsync();
+                _open = ticket.Id;
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task StatusAsync(SupportTicketRow ticket, string status)
+    {
+        _busy = true;
+        try
+        {
+            var result = await HeadOffice.SetTicketStatusAsync(ticket.Id, status);
+            _problem = result.Problem;
+            await LoadAsync();
+        }
+        finally { _busy = false; }
+    }
+}

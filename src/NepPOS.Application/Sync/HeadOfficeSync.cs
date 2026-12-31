@@ -70,6 +70,15 @@ public interface IHeadOfficeClient
     Task<FoundSaleResponse?> FindSaleAsync(HeadOfficeConnection connection, string registerPart, long invoiceNumber,
         CancellationToken cancellationToken = default) => Task.FromResult<FoundSaleResponse?>(null);
 
+    /// <summary>This store's support tickets and their answers, newest first (GET /api/v1/sync/support).</summary>
+    Task<IReadOnlyList<NepPOS.Contracts.Support.SupportTicketRow>> GetSupportTicketsAsync(HeadOfficeConnection connection,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<NepPOS.Contracts.Support.SupportTicketRow>>(Array.Empty<NepPOS.Contracts.Support.SupportTicketRow>());
+
+    /// <summary>Adds more to one of this store's tickets (POST /api/v1/sync/support/{id}/reply).</summary>
+    Task ReplyToSupportAsync(HeadOfficeConnection connection, Guid ticketId, string text, string? author,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     /// <summary>A customer's sales on every register of the business in a time (GET /api/v1/sync/customers/{id}/sales).</summary>
     Task<CustomerSalesResponse?> GetCustomerSalesAsync(HeadOfficeConnection connection, Guid customerId, DateTimeOffset fromUtc,
         DateTimeOffset toUtc, CancellationToken cancellationToken = default) => Task.FromResult<CustomerSalesResponse?>(null);

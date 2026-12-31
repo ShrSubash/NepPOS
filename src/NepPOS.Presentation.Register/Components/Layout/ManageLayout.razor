@@ -57,12 +57,22 @@ else
                         <small>@Session.Employee.Role · @Terminal.StoreId · @Terminal.RegisterId</small>
                     </span>
                 </div>
+                <button class="mg-back" title="Help" @onclick="() => ShowHelp = true">
+                    <span>❓</span>
+                    <span>Help</span>
+                </button>
                 <button class="mg-back" title="Back to register" @onclick="BackToRegister">
                     @((MarkupString)ManageNav.Svg("back"))
                     <span>Back to register</span>
                 </button>
             </div>
         </aside>
+
+        @if (ShowHelp)
+        {
+            <HelpDialog Edition="Edition" IsManager="true" FirstName="@Session.Employee.FullName.Split(' ')[0]"
+                        OnOpenPage='href => { ShowHelp = false; Nav.NavigateTo("/" + href); }' OnClose="() => ShowHelp = false" />
+        }
 
         <main class="mg-content">
             <LicenceBanner />
@@ -74,6 +84,7 @@ else
 @code {
     // Which pages the sidebar lists (Manage → Till options → Edition).
     private NepPOS.Application.Editions.Edition Edition;
+    private bool ShowHelp;
 
     protected override void OnInitialized()
     {
