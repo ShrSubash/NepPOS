@@ -1,0 +1,74 @@
+@using NepPOS.Application.Modifiers
+
+@*
+    Modifiers for an item being added (Manage → Modifiers): each group is a column of big buttons. Tap to choose
+    (one-only groups swap their choice; others add and take off). "Add" puts the item on the sale with the choices
+    in its name and price; "None" adds it plain (not while a group must be chosen).
+*@
+<div class="rd-overlay">
+    <div class="rd-shell md-shell">
+        <div class="rd-head">
+            <h2>@ProductName <span class="md-price">@((BasePrice + ModifierRules.Extra(_chosen)).ToString("C"))</span></h2>
+            <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+        </div>
+
+        @if (_problem is not null)
+        {
+            <div class="rd-msg error">@_problem</div>
+        }
+
+        <div class="md-columns">
+            @foreach (var group in Groups)
+            {
+                var g = group;
+                <div class="md-column">
+                    <div class="md-group">@g.Name <small>@(g.Required ? "choose one" : g.MultiSelect ? "any" : "one")</small></div>
+                    @foreach (var option in g.Options)
+                    {
+                        var o = option;
+                        var on = _chosen.Any(c => c.Group == g.Name && c.Option.Name == o.Name);
+                        <button class="md-option @(on ? "on" : "")" @onclick="() => Tap(g, o)">
+                            <span>@o.Name</span>
+                            @if (o.Price > 0)
+                            {
+                                <small>+@o.Price.ToString("C")</small>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="md-actions">
+            <button class="md-none" disabled="@Groups.Any(g => g.Required)" @onclick="() => OnChosen.InvokeAsync(Array.Empty<ModifierChoice>())">✕ None</button>
+            <button class="md-add" @onclick="AddAsync">✓ Add</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string ProductName { get; set; } = "";
+    [Parameter] public decimal BasePrice { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<ModifierSet> Groups { get; set; } = Array.Empty<ModifierSet>();
+
+    /// <summary>The choices, in the order of the groups on screen.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<ModifierChoice>> OnChosen { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private List<ModifierChoice> _chosen = new();
+    private string? _problem;
+
+    private void Tap(ModifierSet group, ModifierOption option)
+    {
+        _chosen = ModifierRules.Toggle(_chosen, group, option);
+        _problem = null;
+    }
+
+    private async Task AddAsync()
+    {
+        _problem = ModifierRules.Problem(Groups, _chosen);
+        if (_problem is not null) return;
+        var order = Groups.Select((g, i) => (g.Name, i)).GroupBy(x => x.Name).ToDictionary(x => x.Key, x => x.First().i);
+        await OnChosen.InvokeAsync(_chosen.OrderBy(c => order.TryGetValue(c.Group, out var i) ? i : int.MaxValue).ToList());
+    }
+}

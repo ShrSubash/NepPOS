@@ -24,6 +24,9 @@ public static class SyncEventTypes
     /// <summary>A gift card or store credit balance changed. Payload: <see cref="GiftCardMovedV1"/>. Shared with every register.</summary>
     public const string GiftCardMoved = "giftcard.moved";
 
+    /// <summary>A modifier group (Milk, Syrup…) was added or changed. Payload: <see cref="ModifierChangedV1"/>. Same store only.</summary>
+    public const string ModifierChanged = "modifier.changed";
+
     /// <summary>A customer's loyalty points changed. Payload: <see cref="PointsMovedV1"/>. Shared with every register.</summary>
     public const string PointsMoved = "points.moved";
 
@@ -56,11 +59,11 @@ public static class SyncEventTypes
     public static readonly IReadOnlyList<string> Shared = new[]
     {
         CustomerChanged, GiftCardMoved, AccountEntry, OrderStatus, TransferSent, TransferReceived,
-        ProductChanged, StockChanged, StaffChanged, PointsMoved
+        ProductChanged, StockChanged, StaffChanged, PointsMoved, ModifierChanged
     };
 
     /// <summary>Shared events a register applies only when they come from its own store (each store has its own products, stock and staff).</summary>
-    public static readonly IReadOnlyList<string> SameStoreOnly = new[] { ProductChanged, StockChanged, StaffChanged };
+    public static readonly IReadOnlyList<string> SameStoreOnly = new[] { ProductChanged, StockChanged, StaffChanged, ModifierChanged };
 }
 
 /// <summary>
@@ -298,6 +301,26 @@ public sealed record GiftCardMovedV1(
 {
     public const int Version = 1;
 }
+
+/// <summary>
+/// Version 1 of <c>modifier.changed</c>: a modifier group as it is now. The newest <c>UpdatedUtc</c> wins.
+/// </summary>
+public sealed record ModifierChangedV1(
+    Guid Id,
+    string Name,
+    bool Required,
+    bool MultiSelect,
+    int SortOrder,
+    IReadOnlyList<string> Departments,
+    IReadOnlyList<ModifierOptionV1> Options,
+    bool IsActive,
+    DateTime UpdatedUtc)
+{
+    public const int Version = 1;
+}
+
+/// <summary>One option of a modifier group: its name and extra price.</summary>
+public sealed record ModifierOptionV1(string Name, decimal Price);
 
 /// <summary>
 /// Version 1 of <c>points.moved</c>: one change to a customer's loyalty points (positive = added).

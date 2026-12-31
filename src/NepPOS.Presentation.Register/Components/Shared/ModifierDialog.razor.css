@@ -1,0 +1,15 @@
+.md-shell { width: min(1100px, 96vw); }
+.md-price { margin-left: .6rem; font-weight: 600; opacity: .8; }
+.md-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .8rem; margin: .8rem 0; max-height: 62vh; overflow-y: auto; }
+.md-column { display: flex; flex-direction: column; gap: .45rem; }
+.md-group { font-weight: 700; font-size: 1.05rem; padding: .2rem .1rem; }
+.md-group small { font-weight: 400; opacity: .7; margin-left: .3rem; }
+.md-option { display: flex; justify-content: space-between; align-items: center; min-height: 3.4rem; padding: 0 .9rem; font-size: 1.05rem;
+    border-radius: .6rem; border: 2px solid #d5dbe3; background: #f6f8fa; color: inherit; text-align: left; }
+.md-option small { opacity: .75; }
+.md-option.on { border-color: var(--accent, #c8102e); background: #fde8ea; font-weight: 700; }
+.md-actions { display: flex; justify-content: center; gap: 1rem; }
+.md-none, .md-add { min-width: 9rem; min-height: 3.6rem; font-size: 1.15rem; font-weight: 700; border-radius: .7rem; border: none; color: #fff; }
+.md-none { background: #6b7785; }
+.md-none:disabled { opacity: .45; }
+.md-add { background: var(--accent, #c8102e); }

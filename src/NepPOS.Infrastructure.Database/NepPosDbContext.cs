@@ -31,6 +31,7 @@ public sealed class NepPosDbContext : DbContext
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerAccountEntry> CustomerAccountEntries => Set<CustomerAccountEntry>();
     public DbSet<LoyaltyMovement> LoyaltyMovements => Set<LoyaltyMovement>();
+    public DbSet<ModifierGroup> ModifierGroups => Set<ModifierGroup>();
     public DbSet<SupplierAccountEntry> SupplierAccountEntries => Set<SupplierAccountEntry>();
     public DbSet<SyncCursor> SyncCursors => Set<SyncCursor>();
     public DbSet<Promotion> Promotions => Set<Promotion>();
@@ -184,6 +185,14 @@ public sealed class NepPosDbContext : DbContext
             entity.Property(e => e.DueUtc).HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
             entity.HasOne<Customer>().WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(e => new { e.CustomerId, e.AtUtc });
+        });
+
+        modelBuilder.Entity<ModifierGroup>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Name).HasMaxLength(40);
+            entity.Property(e => e.UpdatedUtc).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         });
 
         modelBuilder.Entity<LoyaltyMovement>(entity =>

@@ -13,6 +13,7 @@
 @using NepPOS.Application.Sales
 @using NepPOS.Application.Customers
 @using NepPOS.Application.Promotions
+@using NepPOS.Application.Modifiers
 @using System.Text.Json
 @using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
@@ -338,6 +339,15 @@
         <ManagerApprovalDialog What="@approval.What" OnApproved="ApprovedAsync" OnClose="() => ApprovalFor = null" />
     }
 
+    @if (PendingModifiers is { } pending)
+    {
+        <ModifierDialog ProductName="@pending.Product.Name"
+                        BasePrice="@pending.Product.Price"
+                        Groups="@pending.Groups"
+                        OnChosen="choices => AddWithModifiers(pending.Product, choices)"
+                        OnClose="() => PendingModifiers = null" />
+    }
+
     @if (UnknownBarcode is { } unknown)
     {
         <QuickAddProductDialog Barcode="@unknown"
@@ -510,6 +520,7 @@
 
     [Inject] private IPromotionService PromotionService { get; set; } = default!;
     [Inject] private IHeldSaleService HeldSales { get; set; } = default!;
+    [Inject] private IModifierService Modifiers { get; set; } = default!;
 
     /// <summary>
     /// What comes off each line: a cashier's discount on the line, else a promotion; plus its share of a discount on the
@@ -803,6 +814,8 @@
 
         await LoadHomeAsync();
         ActivePromotions = await PromotionService.ActiveAsync();
+        try { ModifierGroups = await Modifiers.AllAsync(); }
+        catch (Exception) { ModifierGroups = Array.Empty<ModifierSet>(); }   // never block selling
         HeldCount = (await HeldSales.ListAsync()).Count;
         await LoadClockAsync();
         _ = WatchWebOrdersAsync(_stop.Token);
@@ -922,9 +935,30 @@
             await ShowTabAsync(Tab);
     }
 
-    private void AddToCart(Product product) =>
+    private void AddToCart(Product product)
+    {
+        // A product whose department has modifiers (Manage → Modifiers): choose them first.
+        var groups = ModifierRules.For(product.Category, ModifierGroups);
+        if (groups.Count > 0)
+        {
+            PendingModifiers = (product, groups);
+            return;
+        }
         AddLine($"P:{product.Id}", SkuFor(product.Plu, product.Barcode, $"P{product.Id}"),
                 product, product.Name, product.Price, packUnits: 1);
+    }
+
+    /// <summary>The pop-up's choices: in the line's name and price; the same choices again add to the same line.</summary>
+    private void AddWithModifiers(Product product, IReadOnlyList<ModifierChoice> choices)
+    {
+        PendingModifiers = null;
+        AddLine($"P:{product.Id}{ModifierRules.Key(choices)}", SkuFor(product.Plu, product.Barcode, $"P{product.Id}"),
+                product, ModifierRules.Name(product.Name, choices), product.Price + ModifierRules.Extra(choices), packUnits: 1);
+    }
+
+    /// <summary>Modifier groups (Manage → Modifiers), loaded when the sale screen opens.</summary>
+    private IReadOnlyList<ModifierSet> ModifierGroups = Array.Empty<ModifierSet>();
+    private (Product Product, IReadOnlyList<ModifierSet> Groups)? PendingModifiers;
 
     // A pack size (6-pack, carton…) sells at its own price but is still the same base product.
     private void AddToCart(ProductVariant variant) =>
