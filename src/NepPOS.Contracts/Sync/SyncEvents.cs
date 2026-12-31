@@ -54,6 +54,9 @@ public static class SyncEventTypes
     /// <summary>A lay-by was started, paid on, collected or cancelled. Payload: <see cref="LaybyChangedV1"/>. Same store only.</summary>
     public const string LaybyChanged = "layby.changed";
 
+    /// <summary>A problem reported from the register (❓ Help). Payload: <see cref="Support.SupportTicketV1"/>. Kept by Head Office only.</summary>
+    public const string SupportTicket = "support.ticket";
+
     /// <summary>
     /// Events Head Office passes on to the owner's other registers (GET /api/v1/sync/shared), so customers,
     /// accounts, gift cards, website orders and transfers are the same at every store, and products, stock

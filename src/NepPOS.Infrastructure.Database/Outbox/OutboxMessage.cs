@@ -196,6 +196,14 @@ public sealed class OutboxMessage
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }
 
+    /// <summary>The <c>support.ticket</c> event: a problem reported from this register, for NepPOS support.</summary>
+    public static OutboxMessage SupportTicket(NepPOS.Contracts.Support.SupportTicketV1 ticket, string storeId, string registerId)
+    {
+        ArgumentNullException.ThrowIfNull(ticket);
+        return new OutboxMessage(SyncEventTypes.SupportTicket, NepPOS.Contracts.Support.SupportTicketV1.Version,
+            storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(ticket, SyncJson.Options));
+    }
+
     /// <summary>The <c>layby.changed</c> event: the lay-by as it is now, with every payment (the store's other registers).</summary>
     public static OutboxMessage LaybyChanged(Layby layby, IEnumerable<LaybyPayment> payments, string storeId, string registerId)
     {

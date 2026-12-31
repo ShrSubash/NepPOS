@@ -97,6 +97,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", timeUtc = DateTime.U
 app.MapAdminEndpoints();
 app.MapPortalEndpoints();
 app.MapRegisterEndpoints();
+NepPOS.HeadOffice.Api.Support.SupportTickets.MapSupportEndpoints(app);
 app.MapWebsiteEndpoints();
 
 app.Run();
