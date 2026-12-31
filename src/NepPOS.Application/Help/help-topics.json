@@ -471,8 +471,9 @@
     "keywords": ["table", "dine in", "open table", "table order", "send to kitchen", "tab"],
     "steps": [
       "Tap **🍽 Tables** and tap a free table.",
-      "Add the items, then tap **🔔 Send**: the dockets print and the table stays open.",
-      "To add more or pay, tap the red table, add items or tap Charge."
+      "Add the items, then tap **🔔 Send**: the dockets print and the order stays on the screen.",
+      "Paying now? Tap **Charge**. Paying later? Tap **🍽 Tables**: the table is kept open (red).",
+      "To add more or pay later, tap the red table in 🍽 Tables."
     ] },
 
   { "id": "kitchen", "title": "Kitchen and bar dockets", "who": "manager", "edition": "hospitality",
@@ -481,7 +482,7 @@
       "**⚙ Manage → Hospitality**: choose the kitchen printer (and the bar printer).",
       "List the bar departments (e.g. Coffee, Drinks); the rest go to the kitchen.",
       "Tap **🖨 Test kitchen docket**, then Save.",
-      "Counter orders print when paid; table orders when you tap 🔔 Send."
+      "Counter orders print when paid; table orders when you tap 🔔 Send (and anything new when paid)."
     ],
     "href": "manage/hospitality" },
 
