@@ -75,6 +75,9 @@ public interface IHeadOfficeClient
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("This Head Office client can't publish a QR menu.");
 
+    /// <summary>Takes this store's QR menu offline (DELETE /api/v1/sync/menu): phones say to order at the counter.</summary>
+    Task PauseMenuAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     /// <summary>This store's support tickets and their answers, newest first (GET /api/v1/sync/support).</summary>
     Task<IReadOnlyList<NepPOS.Contracts.Support.SupportTicketRow>> GetSupportTicketsAsync(HeadOfficeConnection connection,
         CancellationToken cancellationToken = default) =>

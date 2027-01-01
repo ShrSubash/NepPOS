@@ -655,3 +655,8 @@ img.brand-dot { object-fit: contain; padding: 2px; background: #fff; }
 .add-customer { min-height: 40px; padding: 0 .9rem; border-radius: 999px; border: 1px dashed #c7cbe0; background: #fff; color: #0b1f44; font-weight: 700; cursor: pointer; }
 .function-buttons { grid-template-columns: repeat(3, 1fr); }
 .fn-void { color: #b42323; }
+
+/* QR order notice across the top of the sale screen (tap to close). */
+.qr-toast { position: fixed; top: 86px; left: 50%; transform: translateX(-50%); z-index: 800; max-width: min(900px, 92vw);
+    background: #0b1f44; color: #fff; padding: 14px 22px; border-radius: 14px; font-size: 1.1rem; font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0, 26, 69, .35); cursor: pointer; }

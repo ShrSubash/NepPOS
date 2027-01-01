@@ -564,6 +564,7 @@ public sealed class SharedDataStore : ISharedDataStore
         {
             Id = o.OrderId,
             Table = Cut(o.Table, 60)!,
+            Number = Math.Max(0, o.Number),
             CustomerName = Cut(o.CustomerName, 60),
             Note = Cut(o.Note, 200),
             LinesJson = NepPOS.Application.Hospitality.QrMenuBuilder.WriteLines(o.Lines),

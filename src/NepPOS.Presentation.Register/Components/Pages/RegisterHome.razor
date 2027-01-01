@@ -39,6 +39,16 @@
         </div>
         <div class="topbar-right">
             <HeadOfficeStatus Dark="true" />
+            @if (IsQrTill)
+            {
+                <button class="manage-link @(QrWaiting.Count > 0 ? "attention" : "")" @onclick="OpenQrOrdersAsync" disabled="@Paying">
+                    <span>@(Settings.Hospitality.QrPaused ? "⏸ QR paused" : "QR orders")</span>
+                    @if (QrWaiting.Count > 0)
+                    {
+                        <span class="count-badge">@QrWaiting.Count</span>
+                    }
+                </button>
+            }
             @if (Licence.Claims?.Has(NepPOS.Contracts.Licensing.LicenceFeatures.Website) != false)
             {
                 <button class="manage-link @(WebOrdersWaiting > 0 ? "attention" : "")" @onclick='() => Nav.NavigateTo("/orders")' disabled="@Paying">
@@ -403,6 +413,17 @@
         <HelpDialog Edition="Settings.Edition" IsManager="@(Session.Employee?.Role >= EmployeeRole.Manager)"
                     FirstName="@Session.Employee?.FullName.Split(' ')[0]"
                     OnOpenPage='href => Nav.NavigateTo("/" + href)' OnClose="() => ShowHelp = false" />
+    }
+
+    @if (ShowQrOrders)
+    {
+        <QrOrdersDialog Waiting="QrWaiting" Recent="QrRecent" Paused="Settings.Hospitality.QrPaused" Busy="QrBusy"
+                        OnAccept="AcceptQrFromDialogAsync" OnReject="RejectQrAsync" OnPause="PauseQrAsync" OnClose="() => ShowQrOrders = false" />
+    }
+
+    @if (QrToast is not null)
+    {
+        <div class="qr-toast" role="status" @onclick="() => QrToast = null">@QrToast</div>
     }
 
     @if (ShowTables)
@@ -1050,10 +1071,44 @@
                         await publishScope.ServiceProvider.GetRequiredService<QrMenuPublisher>().PublishAsync(stop);
                     }
                     IReadOnlyList<QrTableOrder> waiting;
+                    IReadOnlyList<HeldSale> held;
                     using (var scope = Scopes.CreateScope())
-                        waiting = await scope.ServiceProvider.GetRequiredService<IQrOrderService>().WaitingAsync(stop);
+                    {
+                        var qr = scope.ServiceProvider.GetRequiredService<IQrOrderService>();
+                        waiting = await qr.WaitingAsync(stop);
+                        // Nobody accepted in time: the phone says to order at the counter.
+                        foreach (var late in waiting.Where(o => DateTime.UtcNow - DateTime.SpecifyKind(o.PlacedUtc, DateTimeKind.Utc) > NepPOS.Contracts.Orders.QrOrderRules.ExpireAfter))
+                            await qr.DecideAsync(late.Id, NepPOS.Contracts.Orders.QrOrderStatus.Expired, stop);
+                        waiting = waiting.Where(o => DateTime.UtcNow - DateTime.SpecifyKind(o.PlacedUtc, DateTimeKind.Utc) <= NepPOS.Contracts.Orders.QrOrderRules.ExpireAfter).ToList();
+                        held = waiting.Count == 0 ? Array.Empty<HeldSale>() : await scope.ServiceProvider.GetRequiredService<IHeldSaleService>().ListAsync();
+                    }
+
+                    // A table that's already open (ordering, eating or paid and still seated) takes more orders by itself;
+                    // a free table waits for staff to accept, so an order from someone not there never reaches the kitchen.
+                    var paid = TableStatus.Paid();
+                    var needAccept = new List<QrTableOrder>();
                     foreach (var order in waiting)
-                        await InvokeAsync(() => TakeQrOrderAsync(order));
+                    {
+                        var open = (string.Equals(CurrentTable, order.Table, StringComparison.OrdinalIgnoreCase) && CartLines.Count > 0)
+                                   || held.Any(x => string.Equals(HospitalityRules.TableOf(x.Label), order.Table, StringComparison.OrdinalIgnoreCase))
+                                   || paid.ContainsKey(order.Table);
+                        if (open)
+                            await InvokeAsync(() => AcceptQrAsync(order.Id, automatic: true));
+                        else
+                            needAccept.Add(order);
+                    }
+                    await InvokeAsync(async () =>
+                    {
+                        var arrived = needAccept.Where(o => _qrSeen.Add(o.Id)).ToList();
+                        QrWaiting = needAccept;
+                        if (arrived.Count > 0)
+                        {
+                            await ChimeAsync();
+                            if (!Paying && !ShowQrOrders)
+                                await OpenQrOrdersAsync();
+                        }
+                        StateHasChanged();
+                    });
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -1063,6 +1118,105 @@
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    private bool IsQrTill => IsHospitality && Settings.Hospitality.QrEnabled && Settings.Hospitality.QrReceiver;
+
+    /// <summary>QR orders for free tables, waiting for staff to accept (the badge on QR orders).</summary>
+    private IReadOnlyList<QrTableOrder> QrWaiting = Array.Empty<QrTableOrder>();
+    private IReadOnlyList<QrTableOrder> QrRecent = Array.Empty<QrTableOrder>();
+    private readonly HashSet<Guid> _qrSeen = new();
+    private bool ShowQrOrders;
+    private bool QrBusy;
+    private string? QrToast;
+    private int _qrToastId;
+
+    private async Task OpenQrOrdersAsync()
+    {
+        using (var scope = Scopes.CreateScope())
+            QrRecent = await scope.ServiceProvider.GetRequiredService<IQrOrderService>().RecentAsync();
+        ShowQrOrders = true;
+    }
+
+    /// <summary>Accepted (by staff, or by itself for an open table): printed and added to the table.</summary>
+    private Task AcceptQrFromDialogAsync(Guid orderId) => AcceptQrAsync(orderId, automatic: false);
+
+    private async Task AcceptQrAsync(Guid orderId, bool automatic)
+    {
+        QrTableOrder? order;
+        using (var scope = Scopes.CreateScope())
+            order = (await scope.ServiceProvider.GetRequiredService<IQrOrderService>().WaitingAsync()).FirstOrDefault(o => o.Id == orderId);
+        if (order is null)
+            return;
+        QrBusy = true;
+        try
+        {
+            await TakeQrOrderAsync(order);
+            if (automatic)
+                await ChimeAsync();
+            QrWaiting = QrWaiting.Where(o => o.Id != orderId).ToList();
+            if (ShowQrOrders)
+                await OpenQrOrdersAsync();
+        }
+        finally { QrBusy = false; }
+    }
+
+    private async Task RejectQrAsync(Guid orderId)
+    {
+        QrBusy = true;
+        try
+        {
+            using (var scope = Scopes.CreateScope())
+            {
+                var qr = scope.ServiceProvider.GetRequiredService<IQrOrderService>();
+                var order = (await qr.WaitingAsync()).FirstOrDefault(o => o.Id == orderId);
+                await qr.DecideAsync(orderId, NepPOS.Contracts.Orders.QrOrderStatus.Rejected);
+                if (order is not null)
+                    await Journal.WriteAsync(JournalEventType.SaleVoided,
+                        $"QR order #{order.Number} for {HospitalityRules.TableLabel(order.Table)} rejected ({order.Total:C}) by {Session.Employee?.FullName}", amount: order.Total);
+            }
+            QrWaiting = QrWaiting.Where(o => o.Id != orderId).ToList();
+            await OpenQrOrdersAsync();
+        }
+        finally { QrBusy = false; }
+    }
+
+    private async Task PauseQrAsync(bool paused)
+    {
+        QrBusy = true;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var problem = await scope.ServiceProvider.GetRequiredService<QrMenuPublisher>().SetPausedAsync(paused);
+            Settings = SettingsStore.Load();
+            if (!paused) _qrPublishedUtc = DateTime.UtcNow;
+            ShowQrToast(problem ?? (paused ? "⏸ QR ordering paused: phones say to order at the counter." : "▶ QR ordering is on again."));
+        }
+        finally { QrBusy = false; }
+    }
+
+    /// <summary>A notice across the top of the sale screen for 12 seconds (tap to close).</summary>
+    private void ShowQrToast(string text)
+    {
+        QrToast = text;
+        var id = ++_qrToastId;
+        _ = Task.Delay(TimeSpan.FromSeconds(12)).ContinueWith(_ => InvokeAsync(() =>
+        {
+            if (_qrToastId == id) { QrToast = null; StateHasChanged(); }
+        }));
+    }
+
+    /// <summary>Two short beeps so a busy counter hears a QR order arrive.</summary>
+    private async Task ChimeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("eval", "(()=>{try{const c=new (window.AudioContext||window.webkitAudioContext)();[0,0.2].forEach((t,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=i?1320:880;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(0.3,c.currentTime+t);g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+t+0.35);o.start(c.currentTime+t);o.stop(c.currentTime+t+0.4);});}catch(e){}})()");
+        }
+        catch (Exception)
+        {
+            // Sound is a nicety; the badge and pop-up still show.
         }
     }
 
@@ -1093,7 +1247,7 @@
             }).ToList();
             if (lines.Count == 0)
             {
-                await services.GetRequiredService<IQrOrderService>().MarkHandledAsync(order.Id);
+                await services.GetRequiredService<IQrOrderService>().DecideAsync(order.Id, NepPOS.Contracts.Orders.QrOrderStatus.Rejected);
                 return;
             }
 
@@ -1132,11 +1286,11 @@
                 HeldCount = (await held.ListAsync()).Count;
             }
             TableStatus.Clear(order.Table);
-            await services.GetRequiredService<IQrOrderService>().MarkHandledAsync(order.Id);
+            await services.GetRequiredService<IQrOrderService>().DecideAsync(order.Id, NepPOS.Contracts.Orders.QrOrderStatus.Accepted);
             await services.GetRequiredService<IJournal>().WriteAsync(JournalEventType.SaleHeld,
                 $"QR order for {label}: {lines.Sum(l => l.Quantity)} item(s), {order.Total:C}{(printedAll ? "" : " (docket not printed)")}", amount: order.Total);
-            if (printedAll)
-                ScanNote = $"🔔 QR order: {label} · {lines.Sum(l => l.Quantity)} item(s) · {order.Total:C}. Sent to the kitchen and added to the table.";
+            ShowQrToast($"🔔 QR order{(order.Number > 0 ? $" #{order.Number}" : "")} · {label} · {lines.Sum(l => l.Quantity)} item(s) · {order.Total:C}"
+                + (printedAll ? " · sent to the kitchen" : " · docket didn't print"));
             StateHasChanged();
         }
         finally

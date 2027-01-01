@@ -1,0 +1,90 @@
+@using NepPOS.Application.Hospitality
+@using NepPOS.Domain.Entities
+
+@*
+    QR orders on the till that receives them. New tables wait here for Accept (someone is sitting there) or Reject
+    (nobody is: an order from outside the café never reaches the kitchen). Open tables are accepted by themselves and
+    listed under Recent. ⏸ Pause stops QR ordering (closing time); phones then say to order at the counter.
+*@
+<div class="rd-overlay">
+    <div class="rd-shell qr-shell">
+        <div class="rd-head">
+            <h2>QR orders</h2>
+            <div class="qr-head-actions">
+                <button class="rd-btn @(Paused ? "primary" : "")" disabled="@Busy" @onclick="() => OnPause.InvokeAsync(!Paused)">@(Paused ? "▶ Resume QR orders" : "⏸ Pause QR orders")</button>
+                <button class="rd-close" @onclick="() => OnClose.InvokeAsync()">Close</button>
+            </div>
+        </div>
+
+        @if (Paused)
+        {
+            <div class="rd-msg">QR ordering is paused: phones say to order at the counter.</div>
+        }
+
+        <h3 class="qr-sub">Waiting for you (new tables)</h3>
+        @if (Waiting.Count == 0)
+        {
+            <p class="rd-muted">Nothing waiting. Orders for tables that are already open go straight to the kitchen.</p>
+        }
+        @foreach (var o in Waiting)
+        {
+            var order = o;
+            <div class="qr-card new">
+                <div class="qr-card-head">
+                    <strong>@HospitalityRules.TableLabel(order.Table)</strong>
+                    <span>@(order.Number > 0 ? $"#{order.Number} · " : "")@Ago(order.PlacedUtc)@(string.IsNullOrWhiteSpace(order.CustomerName) ? "" : " · " + order.CustomerName)</span>
+                    <strong>@order.Total.ToString("C")</strong>
+                </div>
+                <ul class="qr-lines">
+                    @foreach (var line in QrMenuBuilder.ReadLines(order.LinesJson))
+                    {
+                        <li>@line.Quantity × @line.Name</li>
+                    }
+                </ul>
+                @if (!string.IsNullOrWhiteSpace(order.Note))
+                {
+                    <p class="qr-note">Note: @order.Note</p>
+                }
+                <p class="rd-muted">Is someone sitting at @HospitalityRules.TableLabel(order.Table)? Accept prints it and opens the table.</p>
+                <div class="qr-actions">
+                    <button class="rd-btn" disabled="@Busy" @onclick="() => OnReject.InvokeAsync(order.Id)">✕ Reject</button>
+                    <button class="rd-btn primary" disabled="@Busy" @onclick="() => OnAccept.InvokeAsync(order.Id)">✓ Accept and send to kitchen</button>
+                </div>
+            </div>
+        }
+
+        @if (Recent.Count > 0)
+        {
+            <h3 class="qr-sub">Recent</h3>
+            <div class="qr-recent">
+                @foreach (var r in Recent)
+                {
+                    <div class="qr-row">
+                        <span>@HospitalityRules.TableLabel(r.Table)@(r.Number > 0 ? $" · #{r.Number}" : "")</span>
+                        <span class="rd-muted">@Ago(r.PlacedUtc) · @r.Total.ToString("C")</span>
+                        <span class="qr-status @r.Status.ToLowerInvariant()">@r.Status</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<QrTableOrder> Waiting { get; set; } = Array.Empty<QrTableOrder>();
+    [Parameter] public IReadOnlyList<QrTableOrder> Recent { get; set; } = Array.Empty<QrTableOrder>();
+    [Parameter] public bool Paused { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<Guid> OnAccept { get; set; }
+    [Parameter] public EventCallback<Guid> OnReject { get; set; }
+
+    /// <summary>True = pause, false = resume.</summary>
+    [Parameter] public EventCallback<bool> OnPause { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private static string Ago(DateTime utc)
+    {
+        var minutes = (int)(DateTime.UtcNow - DateTime.SpecifyKind(utc, DateTimeKind.Utc)).TotalMinutes;
+        return minutes < 1 ? "just now" : $"{minutes} min ago";
+    }
+}

@@ -60,6 +60,9 @@ public static class SyncEventTypes
     /// <summary>An order from a table's QR code, made by Head Office. Payload: <see cref="Orders.TableOrderPlacedV1"/>.</summary>
     public const string TableOrder = "table.order";
 
+    /// <summary>The QR till accepted, rejected or let a QR order expire. Payload: <see cref="Orders.TableOrderStatusV1"/>. Kept by Head Office.</summary>
+    public const string TableOrderStatus = "table.order.status";
+
     /// <summary>
     /// Events Head Office passes on to the owner's other registers (GET /api/v1/sync/shared), so customers,
     /// accounts, gift cards, website orders and transfers are the same at every store, and products, stock

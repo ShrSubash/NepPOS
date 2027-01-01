@@ -45,6 +45,14 @@
   .done { text-align: center; padding: 30px 16px; display: flex; flex-direction: column; gap: 12px; }
   .done .big { font-size: 3rem; }
   .muted { color: var(--muted); font-size: .92rem; }
+  .card { background: #fff; border-radius: 14px; border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .status { border-radius: 12px; padding: 12px 14px; font-weight: 700; }
+  .status.Waiting { background: #fff6e0; color: #8a5a00; }
+  .status.Accepted { background: #e8f6ef; color: #17734a; }
+  .status.Rejected, .status.Expired { background: #fdecec; color: #8a1c1c; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; }
+  .kv.total { font-size: 1.25rem; font-weight: 800; border-top: 1px solid var(--line); padding-top: 10px; }
+  .mine { display: flex; justify-content: space-between; gap: 8px; font-size: .95rem; }
 </style>
 </head>
 <body>
@@ -75,7 +83,19 @@
       return h.filter(o => Date.now() - o.at < 4 * 3600 * 1000);
     } catch { return []; }
   };
-  const remember = o => { try { localStorage.setItem(storeKey, JSON.stringify([...history(), o])); } catch { } };
+  const remember = o => {
+    try {
+      const h = history().filter(x => x.id !== o.id);
+      localStorage.setItem(storeKey, JSON.stringify([...h, o]));
+    } catch { }
+  };
+  const statusText = {
+    Waiting: 'Sent \u2713 Waiting for the caf\u00e9 to confirm\u2026',
+    Accepted: 'Confirmed \u2713 It\u2019s being made.',
+    Rejected: 'Not accepted. Please order at the counter.',
+    Expired: 'Not confirmed in time. Please order at the counter.'
+  };
+  const counts = o => o.status !== 'Rejected' && o.status !== 'Expired';
 
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
     'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
@@ -86,7 +106,7 @@
       if (!r.ok) throw new Error();
       menu = await r.json();
     } catch {
-      $('store').textContent = 'Ordering isn\u2019t available right now';
+      $('store').textContent = 'Ordering is paused right now';
       $('main').replaceChildren(el('div', 'msg error', 'Please order at the counter. Sorry about that!'));
       return;
     }
@@ -123,9 +143,19 @@
   function renderMenu() {
     const main = $('main');
     main.replaceChildren();
-    const so = history().reduce((s, o) => s + o.total, 0);
-    if (so > 0)
-      main.append(el('div', 'msg', `Ordered so far from this phone: ${money(so)}. Pay at the counter when you\u2019re done.`));
+    const mine = history();
+    if (mine.length) {
+      const box = el('div', 'card');
+      box.append(el('b', '', 'Your orders at this table'));
+      for (const o of mine) {
+        const row = el('div', 'mine');
+        row.append(el('span', '', `#${o.number || '\u2014'} \u00b7 ${money(o.total)}`), el('span', 'muted', o.status === 'Accepted' ? 'Confirmed \u2713' : o.status === 'Waiting' ? 'Waiting\u2026' : 'Not accepted'));
+        box.append(row);
+      }
+      const so = mine.filter(counts).reduce((s, o) => s + o.total, 0);
+      box.append(el('div', 'muted', `So far: ${money(so)}. Pay at the counter when you\u2019re done.`));
+      main.append(box);
+    }
     for (const d of (dept ? [dept] : departments())) {
       main.append(el('h2', 'dept', d));
       for (const item of menu.items.filter(i => i.department === d)) {
@@ -231,9 +261,9 @@
           openBasket(text);
           return;
         }
-        const res = await r.json();
-        remember({ at: Date.now(), total: res.total });
-        basket = []; renderBar(); showDone(res.total);
+        const view = await r.json();
+        remember({ id: view.orderId, number: view.number, at: Date.now(), total: view.total, status: view.status });
+        basket = []; renderBar(); closeSheet(); showOrder(view);
       } catch {
         openBasket('No connection. Check your internet and tap Send again: it won\u2019t be sent twice.');
       }
@@ -243,20 +273,63 @@
     $('sheetBg').hidden = false;
   }
 
-  function showDone(amount) {
-    const sheet = $('sheet');
-    const box = el('div', 'done');
-    const so = history().reduce((s, o) => s + o.total, 0);
-    box.append(el('div', 'big', '\u2705'), el('h2', '', 'Order sent to the kitchen!'),
-      el('p', '', `This order: ${money(amount)}. Ordered so far: ${money(so)}.`),
-      el('p', 'muted', 'Want something else? Order again any time. Pay at the counter when you\u2019re done.'));
-    const more = el('button', 'btn', 'Order more'); more.onclick = () => { closeSheet(); renderMenu(); };
-    box.append(more);
-    sheet.replaceChildren(box);
-    $('sheetBg').hidden = false;
+  let poll = null;
+
+  // The order as a receipt, updated every few seconds until the caf\u00e9 confirms (or doesn't).
+  function showOrder(view) {
+    const main = $('main');
+    main.replaceChildren();
+    $('tabs').hidden = true;
+    const card = el('div', 'card');
+    card.append(el('h2', '', `Order #${view.number}`));
+    const status = el('div', 'status ' + view.status, statusText[view.status] || view.status);
+    card.append(status);
+    const placed = new Date(view.placedUtc);
+    for (const [k, v] of [['Table', view.table], ['Placed', placed.toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })]]) {
+      const row = el('div', 'kv'); row.append(el('span', 'muted', k), el('span', '', v)); card.append(row);
+    }
+    for (const l of view.lines) {
+      const row = el('div', 'kv'); row.append(el('span', '', `${l.quantity} \u00d7 ${l.name}`), el('span', '', money(l.unitPrice * l.quantity))); card.append(row);
+    }
+    const total = el('div', 'kv total'); total.append(el('span', '', 'Total'), el('span', '', money(view.total))); card.append(total);
+    const gst = el('div', 'kv muted'); gst.append(el('span', '', 'Includes GST'), el('span', '', money(view.gst))); card.append(gst);
+    card.append(el('p', 'muted', 'Pay at the counter when you\u2019re done. Show this order number if asked.'));
+    const more = el('button', 'btn', 'Order more');
+    more.onclick = () => { if (poll) clearInterval(poll); $('tabs').hidden = false; renderMenu(); window.scrollTo(0, 0); };
+    main.append(card, more);
+    window.scrollTo(0, 0);
+
+    if (poll) clearInterval(poll);
+    if (view.status === 'Waiting') {
+      const until = Date.now() + 25 * 60 * 1000;
+      poll = setInterval(async () => {
+        if (Date.now() > until) { clearInterval(poll); return; }
+        try {
+          const r = await fetch(`${api}/orders/${encodeURIComponent(view.orderId)}`, { cache: 'no-store' });
+          if (!r.ok) return;
+          const now = await r.json();
+          if (now.status !== 'Waiting') {
+            clearInterval(poll);
+            remember({ id: now.orderId, number: now.number, at: Date.now(), total: now.total, status: now.status });
+            status.className = 'status ' + now.status;
+            status.textContent = statusText[now.status] || now.status;
+          }
+        } catch { }
+      }, 4000);
+    }
   }
 
-  load();
+  // Orders still waiting from an earlier visit: ask where they're up to.
+  async function refreshMine() {
+    for (const o of history().filter(x => x.status === 'Waiting' && x.id)) {
+      try {
+        const r = await fetch(`${api}/orders/${encodeURIComponent(o.id)}`, { cache: 'no-store' });
+        if (r.ok) { const now = await r.json(); remember({ ...o, status: now.status }); }
+      } catch { }
+    }
+  }
+
+  refreshMine().finally(load);
 })();
 </script>
 </body>

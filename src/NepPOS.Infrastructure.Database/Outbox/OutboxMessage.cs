@@ -196,6 +196,11 @@ public sealed class OutboxMessage
             storeId, registerId, DateTime.UtcNow, JsonSerializer.Serialize(payload, SyncJson.Options));
     }
 
+    /// <summary>The <c>table.order.status</c> event: the QR till's answer to a QR order, for the customer's phone.</summary>
+    public static OutboxMessage TableOrderStatus(Guid orderId, string status, string storeId, string registerId) =>
+        new(SyncEventTypes.TableOrderStatus, NepPOS.Contracts.Orders.TableOrderStatusV1.Version, storeId, registerId, DateTime.UtcNow,
+            JsonSerializer.Serialize(new NepPOS.Contracts.Orders.TableOrderStatusV1(orderId, status, DateTime.UtcNow), SyncJson.Options));
+
     /// <summary>The <c>support.ticket</c> event: a problem reported from this register, for NepPOS support.</summary>
     public static OutboxMessage SupportTicket(NepPOS.Contracts.Support.SupportTicketV1 ticket, string storeId, string registerId)
     {

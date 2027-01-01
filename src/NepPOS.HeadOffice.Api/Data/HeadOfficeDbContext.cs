@@ -37,9 +37,20 @@ public sealed class HeadOfficeDbContext : DbContext
     public DbSet<Support.SupportTicket> SupportTickets => Set<Support.SupportTicket>();
     public DbSet<Support.SupportReply> SupportReplies => Set<Support.SupportReply>();
     public DbSet<QrOrdering.StoreMenu> StoreMenus => Set<QrOrdering.StoreMenu>();
+    public DbSet<QrOrdering.QrOrder> QrOrders => Set<QrOrdering.QrOrder>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<QrOrdering.QrOrder>(entity =>
+        {
+            entity.HasKey(e => e.OrderId);
+            entity.Property(e => e.OrderId).ValueGeneratedNever();
+            entity.Property(e => e.Token).IsRequired().HasMaxLength(40);
+            entity.Property(e => e.Table).IsRequired().HasMaxLength(60);
+            entity.Property(e => e.Status).IsRequired().HasMaxLength(20);
+            entity.HasIndex(e => e.StoreId);
+        });
+
         modelBuilder.Entity<QrOrdering.StoreMenu>(entity =>
         {
             entity.HasKey(e => e.StoreId);

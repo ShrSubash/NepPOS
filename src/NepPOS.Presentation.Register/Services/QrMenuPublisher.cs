@@ -29,10 +29,35 @@ public sealed class QrMenuPublisher
         _settings = settings;
     }
 
-    /// <summary>Publishes the menu. Returns null when it worked, or what went wrong (for the person).</summary>
+    /// <summary>
+    /// Pauses QR ordering (the menu goes offline and phones say to order at the counter) or starts it again (the menu
+    /// is published). Returns null when it worked, or what went wrong.
+    /// </summary>
+    public async Task<string?> SetPausedAsync(bool paused, CancellationToken cancellationToken = default)
+    {
+        var current = _settings.Load();
+        _settings.Save(current with { Hospitality = current.Hospitality with { QrPaused = paused } });
+        if (!paused)
+            return await PublishAsync(cancellationToken);
+        if (_connections.Load() is not { } connection)
+            return "This till isn't connected to Head Office, so phones can still order until it is.";
+        try
+        {
+            await _client.PauseMenuAsync(connection, cancellationToken);
+            return null;
+        }
+        catch (HeadOfficeException ex)
+        {
+            return $"Head Office didn't pause it: {ex.Message}";
+        }
+    }
+
+    /// <summary>Publishes the menu. Returns null when it worked, or what went wrong (for the person). Does nothing while paused.</summary>
     public async Task<string?> PublishAsync(CancellationToken cancellationToken = default)
     {
         var settings = _settings.Load();
+        if (settings.Hospitality.QrPaused)
+            return "QR ordering is paused (QR orders → ▶ Resume).";
         if (_connections.Load() is not { } connection)
             return "This till isn't connected to Head Office (Manage → Head Office), so the QR menu can't go online.";
         var menu = QrMenuBuilder.Build(settings.Store.BusinessName, settings.Hospitality,

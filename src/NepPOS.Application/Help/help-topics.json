@@ -502,7 +502,9 @@
       "**⚙ Manage → Hospitality → QR table ordering**: tick it, and on ONE till tick **This till prints QR orders**.",
       "Choose the departments for the menu (empty = all), then **Save**: the menu goes online.",
       "Tap **🖨 Print table QR codes** and put each card on its table.",
-      "Customers scan, order on their phone and can order again any time. The docket prints by itself and the order is added to the table (red in 🍽 Tables). They pay at the counter."
+      "A new table's first order waits on the till: **QR orders** lights up with a beep. Check someone is sitting there, then **✓ Accept** (it prints) or **✕ Reject**.",
+      "While the table is open (eating, or paid and still seated) more orders print by themselves. After ✓ Clear, the next order needs Accept again.",
+      "Closing time? **QR orders → ⏸ Pause**: phones say to order at the counter. Orders nobody accepts expire after 20 minutes."
     ],
     "note": "The QR till must be on and connected to Head Office. Prices always come from NepPOS, never from the phone.", "href": "manage/hospitality" },
 
