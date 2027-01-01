@@ -446,7 +446,8 @@ public sealed class WebsiteEvent
     public long Id { get; set; }
     public Guid EventId { get; set; }
     public Guid TenantId { get; set; }
-    public Guid WebsiteKeyId { get; set; }
+    /// <summary>The website key that sent it. Null for events Head Office makes itself (QR table orders).</summary>
+    public Guid? WebsiteKeyId { get; set; }
     public string Type { get; set; } = "";
     public int Version { get; set; } = 1;
     public DateTime OccurredAtUtc { get; set; }

@@ -114,7 +114,7 @@ public static class QrOrderingEndpoints
         {
             EventId = request.OrderId,
             TenantId = stored.TenantId,
-            WebsiteKeyId = Guid.Empty,
+            WebsiteKeyId = null,   // made by Head Office, not sent by a website
             Type = SyncEventTypes.TableOrder,
             Version = TableOrderPlacedV1.Version,
             OccurredAtUtc = now,
