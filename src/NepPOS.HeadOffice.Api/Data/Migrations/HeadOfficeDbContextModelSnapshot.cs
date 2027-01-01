@@ -776,7 +776,7 @@ namespace NepPOS.HeadOffice.Api.Data.Migrations
                     b.Property<int>("Version")
                         .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("WebsiteKeyId")
+                    b.Property<Guid?>("WebsiteKeyId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -1072,8 +1072,7 @@ namespace NepPOS.HeadOffice.Api.Data.Migrations
                     b.HasOne("NepPOS.HeadOffice.Api.Data.WebsiteKey", null)
                         .WithMany()
                         .HasForeignKey("WebsiteKeyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("NepPOS.HeadOffice.Api.Data.WebsiteKey", b =>
