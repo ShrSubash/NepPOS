@@ -88,6 +88,30 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
         return await SendAsync<NepPOS.Contracts.Orders.QrMenuPublished>(message, cancellationToken);
     }
 
+    public async Task PauseMenuAsync(HeadOfficeConnection connection, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var message = Authorised(connection, HttpMethod.Delete, "api/v1/sync/menu");
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(message, cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new HeadOfficeException(HeadOfficeProblem.Unreachable, "Can't reach Head Office. Check the internet connection.", ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new HeadOfficeException(HeadOfficeProblem.Unreachable, "Head Office didn't answer within 30 seconds.", ex);
+        }
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+                throw new HeadOfficeException(HeadOfficeProblem.Refused, await ProblemDetailAsync(response, cancellationToken));
+        }
+    }
+
     public async Task<IReadOnlyList<NepPOS.Contracts.Support.SupportTicketRow>> GetSupportTicketsAsync(HeadOfficeConnection connection,
         CancellationToken cancellationToken = default)
     {

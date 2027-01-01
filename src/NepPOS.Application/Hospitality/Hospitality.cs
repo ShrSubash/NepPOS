@@ -39,6 +39,9 @@ public sealed record HospitalitySettings
     public string QrOrderUrl { get; init; } = "";
 
     public DateTime? QrPublishedUtc { get; init; }
+
+    /// <summary>QR ordering paused (⏸ on the QR orders window): phones say to order at the counter.</summary>
+    public bool QrPaused { get; init; }
 }
 
 public enum DocketStation

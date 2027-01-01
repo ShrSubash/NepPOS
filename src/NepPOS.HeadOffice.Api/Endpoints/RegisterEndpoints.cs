@@ -300,6 +300,7 @@ public static class RegisterEndpoints
         var stockChanges = new List<(ReceivedEvent Row, StockChangedV1 Stock)>();
         var orderChanges = new List<NepPOS.Contracts.Orders.WebOrderStatusV1>();
         var tickets = new List<NepPOS.Contracts.Support.SupportTicketV1>();
+        var qrStatuses = new List<NepPOS.Contracts.Orders.TableOrderStatusV1>();
 
         var eventIds = events.Select(e => e.EventId).Distinct().ToList();
         var sequences = events.Select(e => e.Sequence).Distinct().ToList();
@@ -339,6 +340,7 @@ public static class RegisterEndpoints
             }
             var orderProblem = WebOrderProjection.Read(e, out var orderStatus);
             var ticketProblem = NepPOS.HeadOffice.Api.Support.SupportTickets.Check(e, out var ticket);
+            var qrProblem = NepPOS.HeadOffice.Api.QrOrdering.QrOrderingEndpoints.CheckStatus(e, out var qrStatus);
 
             var problem = e switch
             {
@@ -355,6 +357,7 @@ public static class RegisterEndpoints
                 _ when stockProblem is not null => stockProblem,
                 _ when orderProblem is not null => orderProblem,
                 _ when ticketProblem is not null => ticketProblem,
+                _ when qrProblem is not null => qrProblem,
                 _ => null
             };
             if (problem is not null)
@@ -386,6 +389,8 @@ public static class RegisterEndpoints
                 orderChanges.Add(orderStatus);
             if (ticket is not null)
                 tickets.Add(ticket);
+            if (qrStatus is not null)
+                qrStatuses.Add(qrStatus);
             usedSequences.Add(e.Sequence);
             known.Add(new { e.EventId, caller.RegisterId });
             accepted.Add(e.EventId);
@@ -419,6 +424,8 @@ public static class RegisterEndpoints
             await WebOrderProjection.ApplyAsync(db, caller.TenantId, status, ct);
         foreach (var t in tickets)
             await NepPOS.HeadOffice.Api.Support.SupportTickets.AddAsync(db, caller, t, ct);
+        foreach (var qrDecision in qrStatuses)
+            await NepPOS.HeadOffice.Api.QrOrdering.QrOrderingEndpoints.ApplyStatusAsync(db, caller, qrDecision, ct);
         foreach (var shared in sharedChanges)
             await SharedAccounts.ApplyAsync(db, caller.TenantId, shared.EventId, shared.Type, shared.Payload,
                 $"{caller.StoreCode} / {caller.RegisterCode}", ct);

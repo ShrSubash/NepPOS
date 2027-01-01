@@ -6,7 +6,7 @@ namespace NepPOS.Contracts.Orders;
 
 /// <summary>An item on the QR menu. <paramref name="Id"/> is the product's SyncId; <paramref name="Groups"/> are the
 /// names of the modifier groups that apply to it (Size, Milk…).</summary>
-public sealed record QrMenuItem(Guid Id, string Name, decimal Price, string Department, IReadOnlyList<string> Groups);
+public sealed record QrMenuItem(Guid Id, string Name, decimal Price, string Department, IReadOnlyList<string> Groups, bool GstFree = false);
 
 public sealed record QrMenuOption(string Name, decimal Price);
 
@@ -41,10 +41,38 @@ public sealed record TableOrderLineV1(Guid ProductId, string Name, int Quantity,
 /// to the table. Paid at the counter like any table order.
 /// </summary>
 public sealed record TableOrderPlacedV1(Guid OrderId, string StoreCode, string Table, string? CustomerName, string? Note,
-    DateTime PlacedUtc, IReadOnlyList<TableOrderLineV1> Lines, decimal Total)
+    DateTime PlacedUtc, IReadOnlyList<TableOrderLineV1> Lines, decimal Total, int Number = 0)
 {
     public const int Version = 1;
 }
+
+/// <summary>Where a QR order is up to. The phone shows it; the QR till sets it (<c>table.order.status</c>).</summary>
+public static class QrOrderStatus
+{
+    /// <summary>Sent; a new table waits for staff to accept it.</summary>
+    public const string Waiting = "Waiting";
+
+    /// <summary>Accepted (or the table was already open): printed and on the table.</summary>
+    public const string Accepted = "Accepted";
+
+    /// <summary>Staff said no (nobody at that table).</summary>
+    public const string Rejected = "Rejected";
+
+    /// <summary>Nobody accepted it within <see cref="QrOrderRules.ExpireAfter"/>.</summary>
+    public const string Expired = "Expired";
+
+    public static bool IsKnown(string? status) => status is Waiting or Accepted or Rejected or Expired;
+}
+
+/// <summary>Version 1 of <c>table.order.status</c>: the QR till's answer to an order. Kept by Head Office for the phone.</summary>
+public sealed record TableOrderStatusV1(Guid OrderId, string Status, DateTime AtUtc)
+{
+    public const int Version = 1;
+}
+
+/// <summary>A QR order as the phone shows it after sending: its number, table, items, totals and where it's up to.</summary>
+public sealed record QrOrderView(Guid OrderId, int Number, string Table, string Status, DateTime PlacedUtc,
+    IReadOnlyList<TableOrderLineV1> Lines, decimal Total, decimal Gst);
 
 /// <summary>Checks and prices a QR order against the published menu. Shared by Head Office and the tests.</summary>
 public static class QrOrderRules
@@ -52,6 +80,9 @@ public static class QrOrderRules
     public const int MaxLines = 40;
     public const int MaxQuantity = 20;
     public const int MaxText = 200;
+
+    /// <summary>A new table's order nobody accepted in this time expires (the phone says to order at the counter).</summary>
+    public static readonly TimeSpan ExpireAfter = TimeSpan.FromMinutes(20);
 
     /// <summary>A store's secret for its QR addresses: 22 URL-safe characters, unguessable.</summary>
     public static string NewToken() =>
@@ -118,6 +149,15 @@ public static class QrOrderRules
     }
 
     public static decimal Total(IEnumerable<TableOrderLineV1> lines) => lines.Sum(l => l.UnitPrice * l.Quantity);
+
+    /// <summary>The GST in the total (1/11 of GST-able items), to the cent.</summary>
+    public static decimal Gst(QrMenuV1 menu, IEnumerable<TableOrderLineV1> lines)
+    {
+        ArgumentNullException.ThrowIfNull(menu);
+        var free = menu.Items.Where(i => i.GstFree).Select(i => i.Id).ToHashSet();
+        var taxable = lines.Where(l => !free.Contains(l.ProductId)).Sum(l => l.UnitPrice * l.Quantity);
+        return decimal.Round(taxable / 11m, 2, MidpointRounding.AwayFromZero);
+    }
 
     /// <summary>Optional text from the phone, trimmed and cut to length. Null when empty.</summary>
     public static string? Clean(string? text, int max = MaxText)

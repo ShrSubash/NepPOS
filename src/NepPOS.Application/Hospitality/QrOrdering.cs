@@ -8,10 +8,14 @@ namespace NepPOS.Application.Hospitality;
 /// <summary>QR orders that arrived for this store, for the till that receives them.</summary>
 public interface IQrOrderService
 {
-    /// <summary>Orders not handled yet, oldest first.</summary>
+    /// <summary>Orders not decided yet, oldest first.</summary>
     Task<IReadOnlyList<QrTableOrder>> WaitingAsync(CancellationToken cancellationToken = default);
 
-    Task MarkHandledAsync(Guid orderId, CancellationToken cancellationToken = default);
+    /// <summary>The latest decided orders, newest first (the QR orders window).</summary>
+    Task<IReadOnlyList<QrTableOrder>> RecentAsync(int take = 15, CancellationToken cancellationToken = default);
+
+    /// <summary>Accepted, Rejected or Expired: saved, and sent to Head Office so the customer's phone shows it.</summary>
+    Task DecideAsync(Guid orderId, string status, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Building the QR menu the till publishes, and reading orders back.</summary>
@@ -34,7 +38,8 @@ public static class QrMenuBuilder
             .OrderBy(p => p.Category).ThenBy(p => p.Name)
             .Take(QrMenuV1.MaxItems)
             .Select(p => new QrMenuItem(p.SyncId, p.Name, p.Price, p.Category!.Trim(),
-                sets.Where(s => s.Departments.Contains(p.Category!.Trim(), StringComparer.OrdinalIgnoreCase)).Select(s => s.Name).ToList()))
+                sets.Where(s => s.Departments.Contains(p.Category!.Trim(), StringComparer.OrdinalIgnoreCase)).Select(s => s.Name).ToList(),
+                p.IsGstFree))
             .ToList();
         var used = items.SelectMany(i => i.Groups).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var groups = sets.Where(s => used.Contains(s.Name))

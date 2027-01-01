@@ -19,6 +19,26 @@ public sealed class StoreMenu
     public DateTime UpdatedUtc { get; set; }
 }
 
+/// <summary>A QR order as Head Office keeps it for the customer's phone: its number, lines and where it's up to.</summary>
+public sealed class QrOrder
+{
+    public Guid OrderId { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid StoreId { get; set; }
+    public string Token { get; set; } = "";
+    public string Table { get; set; } = "";
+
+    /// <summary>The store's QR order number (1, 2, 3…), so the customer can quote "#27" at the counter.</summary>
+    public int Number { get; set; }
+
+    public string Status { get; set; } = QrOrderStatus.Waiting;
+    public string LinesJson { get; set; } = "[]";
+    public decimal Total { get; set; }
+    public decimal Gst { get; set; }
+    public DateTime PlacedUtc { get; set; }
+    public DateTime UpdatedUtc { get; set; }
+}
+
 /// <summary>
 /// QR table ordering. The till publishes its menu (register key). Phones read it and place orders with no sign-in:
 /// the store's token is the only key, prices always come from the published menu, and orders are limited per
@@ -59,6 +79,47 @@ public static class QrOrderingEndpoints
             return menu is null ? Results.NotFound() : Results.Content(menu.MenuJson, "application/json");
         });
         phone.MapPost("/orders", PlaceAsync);
+        phone.MapGet("/orders/{orderId:guid}", async (string token, Guid orderId, HeadOfficeDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.QrOrders.AsNoTracking().FirstOrDefaultAsync(o => o.OrderId == orderId && o.Token == token, ct);
+            return order is null ? Results.NotFound() : Results.Ok(View(order));
+        });
+    }
+
+    /// <summary>A <c>table.order.status</c> from a register: why it can't be kept, or null (also null for other events).</summary>
+    public static string? CheckStatus(SyncEvent e, out TableOrderStatusV1? status)
+    {
+        status = null;
+        if (e.Type != SyncEventTypes.TableOrderStatus)
+            return null;
+        try { status = e.Payload.Deserialize<TableOrderStatusV1>(SyncJson.Options); }
+        catch (JsonException ex) { return $"QR order status can't be read: {ex.Message}"; }
+        return status is null || status.OrderId == Guid.Empty || !QrOrderStatus.IsKnown(status.Status)
+            ? "A QR order status needs an orderId and a known status."
+            : null;
+    }
+
+    /// <summary>The QR till's decision, for the customer's phone (only for an order of the caller's own store).</summary>
+    public static async Task ApplyStatusAsync(HeadOfficeDbContext db, RegisterIdentity caller, TableOrderStatusV1 status, CancellationToken ct)
+    {
+        var order = db.QrOrders.Local.FirstOrDefault(o => o.OrderId == status.OrderId)
+                    ?? await db.QrOrders.FirstOrDefaultAsync(o => o.OrderId == status.OrderId, ct);
+        if (order is null || order.StoreId != caller.StoreId)
+            return;
+        order.Status = status.Status;
+        order.UpdatedUtc = DateTime.UtcNow;
+    }
+
+    private static QrOrderView View(QrOrder o)
+    {
+        IReadOnlyList<TableOrderLineV1> lines;
+        try { lines = JsonSerializer.Deserialize<List<TableOrderLineV1>>(o.LinesJson, Json) ?? new(); }
+        catch (JsonException) { lines = Array.Empty<TableOrderLineV1>(); }
+        // Nobody answered in time: the phone says to order at the counter (the till expires it too).
+        var status = o.Status == QrOrderStatus.Waiting && DateTime.UtcNow - DateTime.SpecifyKind(o.PlacedUtc, DateTimeKind.Utc) > QrOrderRules.ExpireAfter + TimeSpan.FromMinutes(2)
+            ? QrOrderStatus.Expired
+            : o.Status;
+        return new QrOrderView(o.OrderId, o.Number, o.Table, status, DateTime.SpecifyKind(o.PlacedUtc, DateTimeKind.Utc), lines, o.Total, o.Gst);
     }
 
     private static async Task<IResult> PublishAsync(QrMenuV1 request, HttpContext http, HeadOfficeDbContext db, CancellationToken ct)
@@ -100,16 +161,18 @@ public static class QrOrderingEndpoints
             return Results.Problem(problem, statusCode: 400);
 
         // Sent twice (a slow connection): the same order, once.
-        if (await db.WebsiteEvents.AnyAsync(e => e.EventId == request.OrderId, ct))
-            return Results.Ok(new { request.OrderId, Total = QrOrderRules.Total(lines) });
+        var sent = await db.QrOrders.AsNoTracking().FirstOrDefaultAsync(o => o.OrderId == request.OrderId, ct);
+        if (sent is not null)
+            return sent.Token == stored.Token ? Results.Ok(View(sent)) : Results.Conflict();
 
         var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == stored.StoreId, ct);
         if (store is null)
             return Results.NotFound();
         var table = menu.Tables.First(t => string.Equals(t, request.Table.Trim(), StringComparison.OrdinalIgnoreCase));
         var now = DateTime.UtcNow;
+        var number = await db.QrOrders.CountAsync(o => o.StoreId == stored.StoreId, ct) + 1;
         var placed = new TableOrderPlacedV1(request.OrderId, store.StoreCode, table, QrOrderRules.Clean(request.Name, 60),
-            QrOrderRules.Clean(request.Note), now, lines, QrOrderRules.Total(lines));
+            QrOrderRules.Clean(request.Note), now, lines, QrOrderRules.Total(lines), number);
         db.WebsiteEvents.Add(new WebsiteEvent
         {
             EventId = request.OrderId,
@@ -120,8 +183,15 @@ public static class QrOrderingEndpoints
             OccurredAtUtc = now,
             Payload = JsonSerializer.Serialize(placed, SyncJson.Options)
         });
+        var order = new QrOrder
+        {
+            OrderId = request.OrderId, TenantId = stored.TenantId, StoreId = stored.StoreId, Token = stored.Token, Table = table,
+            Number = number, Status = QrOrderStatus.Waiting, LinesJson = JsonSerializer.Serialize(lines, Json),
+            Total = placed.Total, Gst = QrOrderRules.Gst(menu, lines), PlacedUtc = now, UpdatedUtc = now
+        };
+        db.QrOrders.Add(order);
         await db.SaveChangesAsync(ct);
-        return Results.Ok(new { request.OrderId, placed.Total });
+        return Results.Ok(View(order));
     }
 
     private static Task<StoreMenu?> FindAsync(HeadOfficeDbContext db, string token, CancellationToken ct)

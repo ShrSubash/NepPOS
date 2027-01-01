@@ -95,4 +95,21 @@ public class QrOrderingTests
         Assert.Null(QrOrderRules.Clean("   "));
         Assert.Equal(200, QrOrderRules.Clean(new string('a', 500))!.Length);
     }
+
+    [Fact]
+    public void Gst_is_one_eleventh_of_the_items_that_have_it()
+    {
+        var menu = Menu with { Items = new[] { Menu.Items[0], Menu.Items[1] with { GstFree = true } } };
+        var lines = new[] { new TableOrderLineV1(CoffeeId, "Coffee (Small)", 2, 5.5m), new TableOrderLineV1(ToastId, "Toast", 1, 6m) };
+        Assert.Equal(1m, QrOrderRules.Gst(menu, lines));
+    }
+
+    [Fact]
+    public void Only_known_statuses_are_taken()
+    {
+        Assert.True(QrOrderStatus.IsKnown("Accepted"));
+        Assert.True(QrOrderStatus.IsKnown("Expired"));
+        Assert.False(QrOrderStatus.IsKnown("Paid"));
+        Assert.Equal(TimeSpan.FromMinutes(20), QrOrderRules.ExpireAfter);
+    }
 }
