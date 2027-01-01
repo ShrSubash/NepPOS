@@ -1030,6 +1030,44 @@ namespace NepPOS.Infrastructure.Database.Migrations.Register
                     b.ToTable("PurchaseOrderLines");
                 });
 
+            modelBuilder.Entity("NepPOS.Domain.Entities.QrTableOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("HandledUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LinesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("PlacedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Table")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Total")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HandledUtc");
+
+                    b.ToTable("QrTableOrders");
+                });
+
             modelBuilder.Entity("NepPOS.Domain.Entities.SaleLineItem", b =>
                 {
                     b.Property<Guid>("Id")
