@@ -35,7 +35,7 @@
                 </select>
             </label>
             <label>Kitchen departments (one per line; empty = everything not sent to the bar)
-                <textarea rows="3" @bind="Form.KitchenDepartments" placeholder="Food&#10;Breakfast&#10;Lunch"></textarea></label>
+                <textarea rows="3" @bind="Form.KitchenDepartments" placeholder="e.g. Food (one per line)"></textarea></label>
             <div class="test-row"><button class="chip" disabled="@(Form.KitchenPrinter.Length == 0)" @onclick="() => TestAsync(DocketStation.Kitchen)">🖨 Test kitchen docket</button></div>
         </section>
 
@@ -51,7 +51,7 @@
                 </select>
             </label>
             <label>Bar departments (one per line)
-                <textarea rows="3" @bind="Form.BarDepartments" placeholder="Coffee&#10;Drinks"></textarea></label>
+                <textarea rows="3" @bind="Form.BarDepartments" placeholder="e.g. Coffee (one per line)"></textarea></label>
             <div class="test-row"><button class="chip" disabled="@(Form.BarPrinter.Length == 0)" @onclick="() => TestAsync(DocketStation.Bar)">🖨 Test bar docket</button></div>
             <span class="field-note">@Installed.Count printer(s) found in Windows. A docket printer is any thermal receipt printer (USB or network).</span>
         </section>
@@ -59,7 +59,7 @@
         <section class="card">
             <h2>Tables <span class="hint">🍽 Tables on the sale screen</span></h2>
             <label>Table names (one per line)
-                <textarea rows="6" @bind="Form.Tables" placeholder="1&#10;2&#10;Patio 1"></textarea></label>
+                <textarea rows="6" @bind="Form.Tables" placeholder="e.g. 1 (one per line)"></textarea></label>
             <span class="field-note">Open a table, add items, then 🔔 Send: the kitchen gets the docket and the order stays on the screen. Charge to pay now, or 🍽 Tables to keep the table open.</span>
         </section>
 
@@ -70,7 +70,7 @@
             {
                 <label class="check"><input type="checkbox" @bind="Form.QrReceiver" /> This till prints QR orders and adds them to the tables (tick it on one till only)</label>
                 <label>Departments on the QR menu (one per line; empty = every department; 18+ items are never shown)
-                    <textarea rows="3" @bind="Form.QrDepartments" placeholder="Coffee&#10;Breakfast&#10;Cakes"></textarea></label>
+                    <textarea rows="3" @bind="Form.QrDepartments" placeholder="e.g. Kitchen (one per line)"></textarea></label>
                 @if (Published is { } url)
                 {
                     <span class="field-note ok">The menu is online@(PublishedUtc is { } at ? $" (updated {at.ToLocalTime():d MMM h:mm tt})" : ""). Prices and products update by themselves every 30 minutes, or tap Save.</span>
