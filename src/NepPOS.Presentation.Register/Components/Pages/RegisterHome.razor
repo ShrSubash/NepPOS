@@ -317,6 +317,7 @@
                         @if (CurrentTable is not null)
                         {
                             <button class="fn-btn fn-secondary" @onclick="SendTableAsync" disabled="@(Paying || CartLines.Count == 0)">🔔 Send to kitchen</button>
+                            <button class="fn-btn fn-secondary" @onclick="async () => await SaveTableAsync()" disabled="@(Paying || CartLines.Count == 0)">💾 Keep open</button>
                         }
                         @if (Settings.Hospitality.Tips)
                         {
@@ -1140,7 +1141,7 @@
         {
             if (CartLines.Count > 0)
             {
-                ScanError = "Charge, hold or void the order on the screen first.";
+                await AddToOpenTableAsync(table, held);
                 return;
             }
             await RecallAsync(held);
@@ -1164,8 +1165,43 @@
         var label = HospitalityRules.TableLabel(table);
         var printed = await PrintNewItemsAsync(label);
         ScanNote = printed.Length == 0
-            ? $"Nothing new for the kitchen on {label}. Charge to pay now, or 🍽 Tables → Keep open to pay later."
-            : $"{label} sent to the kitchen ({printed}). Charge to pay now, or 🍽 Tables → Keep open to pay later.";
+            ? $"Nothing new for the kitchen on {label}. Charge to pay now, or 💾 Keep open to pay later."
+            : $"{label} sent to the kitchen ({printed}). Charge to pay now, or 💾 Keep open to pay later.";
+    }
+
+    /// <summary>
+    /// Items rung up before picking the table: the open table's order comes back with them added (same items go up
+    /// in quantity), ready to 🔔 Send to kitchen. Only plain items move; anything else must be finished first.
+    /// </summary>
+    private async Task AddToOpenTableAsync(string table, HeldSale held)
+    {
+        if (!CartLines.All(l => IsGoods(l) && !l.FromLayby))
+        {
+            ScanError = "Charge, hold or void the order on the screen first.";
+            return;
+        }
+        var adding = CartLines.ToList();
+        var customer = SaleCustomer;
+        CartLines = new List<CartLine>();
+        await RecallAsync(held);
+        if (CurrentTable is null)
+        {
+            // The table couldn't be brought back (another till has it): the items stay on the screen.
+            CartLines = adding;
+            SaleCustomer = customer;
+            return;
+        }
+        foreach (var line in adding)
+        {
+            var same = CartLines.FirstOrDefault(l => l.Key == line.Key && IsGoods(l) && l.UnitPrice == line.UnitPrice && l.ManualDiscount == 0 && line.ManualDiscount == 0);
+            if (same is not null)
+                same.Quantity += line.Quantity;
+            else
+                CartLines.Add(line);
+        }
+        SaleCustomer ??= customer;
+        ScanError = null;
+        ScanNote = $"Added {adding.Sum(l => l.Quantity)} item(s) to {HospitalityRules.TableLabel(table)}. Tap 🔔 Send to kitchen.";
     }
 
     private async Task KeepTableOpenAsync()
