@@ -78,6 +78,16 @@ public sealed class HeadOfficeClient : IHeadOfficeClient
         return await SendAsync<CustomerSalesResponse?>(message, cancellationToken, notFoundIsNull: true);
     }
 
+    public async Task<NepPOS.Contracts.Orders.QrMenuPublished> PublishMenuAsync(HeadOfficeConnection connection, NepPOS.Contracts.Orders.QrMenuV1 menu,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(menu);
+        var message = Authorised(connection, HttpMethod.Post, "api/v1/sync/menu");
+        message.Content = JsonContent.Create(menu, options: SyncJson.Options);
+        return await SendAsync<NepPOS.Contracts.Orders.QrMenuPublished>(message, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<NepPOS.Contracts.Support.SupportTicketRow>> GetSupportTicketsAsync(HeadOfficeConnection connection,
         CancellationToken cancellationToken = default)
     {

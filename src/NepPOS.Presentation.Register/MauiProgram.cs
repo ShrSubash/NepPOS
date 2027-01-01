@@ -133,6 +133,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<CurrentUserSession>();
         builder.Services.AddSingleton<CustomerDisplayState>();
         builder.Services.AddSingleton<TableStatusStore>();
+        builder.Services.AddScoped<QrMenuPublisher>();
         builder.Services.AddSingleton<ICurrentOperator>(sp => sp.GetRequiredService<CurrentUserSession>());
         builder.Services.AddScoped<IAuthenticationService, PinAuthenticationService>();
         builder.Services.AddScoped<IStaffService, StaffService>();
@@ -161,6 +162,7 @@ public static class MauiProgram
         builder.Services.AddScoped<NepPOS.Application.Modifiers.IModifierService, NepPOS.Infrastructure.Database.Modifiers.ModifierService>();
         builder.Services.AddScoped<NepPOS.Application.Laybys.ILaybyService, NepPOS.Infrastructure.Database.Laybys.LaybyService>();
         builder.Services.AddScoped<NepPOS.Application.Support.ISupportService, NepPOS.Infrastructure.Database.Support.SupportService>();
+        builder.Services.AddScoped<NepPOS.Application.Hospitality.IQrOrderService, NepPOS.Infrastructure.Database.Hospitality.QrOrderService>();
         builder.Services.AddScoped<NepPOS.Application.Suppliers.ISupplierAccountService, NepPOS.Infrastructure.Database.Suppliers.SupplierAccountService>();
         builder.Services.AddScoped<NepPOS.Application.Stock.IWastageService, NepPOS.Infrastructure.Database.Stock.WastageService>();
         builder.Services.AddScoped<NepPOS.Application.Stock.IStocktakeService, NepPOS.Infrastructure.Database.Stock.StocktakeService>();

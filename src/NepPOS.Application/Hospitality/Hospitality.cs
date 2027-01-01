@@ -25,6 +25,20 @@ public sealed record HospitalitySettings
 
     /// <summary>A ＋ Tip button on the sale screen.</summary>
     public bool Tips { get; init; } = true;
+
+    /// <summary>QR table ordering is on: each table's QR code opens the menu on the customer's phone.</summary>
+    public bool QrEnabled { get; init; }
+
+    /// <summary>This till prints QR orders and adds them to the tables (turn it on for one till only).</summary>
+    public bool QrReceiver { get; init; }
+
+    /// <summary>Departments on the QR menu, one per line. Empty = every department.</summary>
+    public string QrDepartments { get; init; } = "";
+
+    /// <summary>From Head Office when the menu is published: the start of every table's QR address.</summary>
+    public string QrOrderUrl { get; init; } = "";
+
+    public DateTime? QrPublishedUtc { get; init; }
 }
 
 public enum DocketStation
@@ -113,7 +127,7 @@ public static class HospitalityRules
     /// large with its modifiers under it ("Flat white (Soy, Large)" → "Flat white" / "  + Soy" / "  + Large").
     /// </summary>
     public static ReceiptDocument BuildDocket(DocketStation station, string heading, string? customer, IReadOnlyList<DocketItem> items,
-        DateTime atLocal, string? server, int lineWidth, bool addition = false)
+        DateTime atLocal, string? server, int lineWidth, bool addition = false, string? banner = null, string? note = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         var lines = new List<ReceiptLine>
@@ -123,6 +137,8 @@ public static class HospitalityRules
         };
         if (addition)
             lines.Add(new ReceiptLine("** ADDED ITEMS **", ReceiptAlign.Center, Bold: true));
+        if (!string.IsNullOrWhiteSpace(banner))
+            lines.Add(new ReceiptLine($"** {banner.Trim().ToUpperInvariant()} **", ReceiptAlign.Center, Bold: true));
         if (!string.IsNullOrWhiteSpace(customer))
             lines.Add(new ReceiptLine(customer.Trim(), ReceiptAlign.Center));
         lines.Add(new ReceiptLine($"{atLocal:h:mm tt}{(string.IsNullOrWhiteSpace(server) ? "" : " · " + server.Trim().Split(' ')[0])}", ReceiptAlign.Center));
@@ -133,6 +149,11 @@ public static class HospitalityRules
             lines.Add(new ReceiptLine($"{item.Quantity} x {name}", Bold: true, Large: true));
             foreach (var m in modifiers)
                 lines.Add(new ReceiptLine("   + " + m, Bold: true));
+        }
+        if (!string.IsNullOrWhiteSpace(note))
+        {
+            lines.Add(new ReceiptLine(new string('-', lineWidth)));
+            lines.Add(new ReceiptLine("NOTE: " + note.Trim(), Bold: true));
         }
         lines.Add(new ReceiptLine(new string('-', lineWidth)));
         lines.Add(new ReceiptLine($"{items.Sum(i => i.Quantity)} item(s)", ReceiptAlign.Center));
@@ -149,6 +170,19 @@ public static class HospitalityRules
         var inside = name[(open + 2)..^1];
         return (name[..open], inside.Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
+
+    /// <summary>A table's QR card on the receipt printer: store, "Scan to order", the table, its QR code, "pay at the counter".</summary>
+    public static ReceiptDocument BuildTableQrCard(string storeName, string table, string url, int lineWidth) =>
+        new(lineWidth, new List<ReceiptLine>
+        {
+            new(storeName.Trim(), ReceiptAlign.Center, Bold: true),
+            new("SCAN TO ORDER", ReceiptAlign.Center, Bold: true, Large: true),
+            new(TableLabel(table).ToUpperInvariant(), ReceiptAlign.Center, Bold: true, Large: true),
+            new(url, ReceiptAlign.Center, Qr: true),
+            new("Order on your phone, pay at the counter.", ReceiptAlign.Center),
+            new("Order again any time.", ReceiptAlign.Center),
+            new("")
+        });
 
     /// <summary>Each of <paramref name="people"/> pays this; the first pays the odd cents so it adds up.</summary>
     public static IReadOnlyList<decimal> Split(decimal total, int people)

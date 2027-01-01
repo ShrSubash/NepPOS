@@ -31,4 +31,8 @@
     <InternalsVisibleTo Include="NepPOS.HeadOffice.Api.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The phone page for QR table ordering (served at /order/{token}/{table}). -->
+    <EmbeddedResource Include="QrOrdering\QrOrderPage.html" />
+  </ItemGroup>
 </Project>

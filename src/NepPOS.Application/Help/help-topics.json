@@ -496,6 +496,16 @@
       "\"Order 23 is ready\" shows on the customer display for a minute."
     ] },
 
+  { "id": "qr-ordering", "title": "QR code ordering at the table", "who": "manager", "edition": "hospitality",
+    "keywords": ["qr", "qr code", "scan to order", "order from table", "phone order", "table qr", "self order"],
+    "steps": [
+      "**⚙ Manage → Hospitality → QR table ordering**: tick it, and on ONE till tick **This till prints QR orders**.",
+      "Choose the departments for the menu (empty = all), then **Save**: the menu goes online.",
+      "Tap **🖨 Print table QR codes** and put each card on its table.",
+      "Customers scan, order on their phone and can order again any time. The docket prints by itself and the order is added to the table (red in 🍽 Tables). They pay at the counter."
+    ],
+    "note": "The QR till must be on and connected to Head Office. Prices always come from NepPOS, never from the phone.", "href": "manage/hospitality" },
+
   { "id": "tips-split", "title": "Tips and splitting the bill", "who": "cashier", "edition": "hospitality",
     "keywords": ["tip", "gratuity", "split", "split bill", "share bill", "each pays"],
     "steps": [

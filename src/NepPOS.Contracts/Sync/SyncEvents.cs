@@ -57,6 +57,9 @@ public static class SyncEventTypes
     /// <summary>A problem reported from the register (❓ Help). Payload: <see cref="Support.SupportTicketV1"/>. Kept by Head Office only.</summary>
     public const string SupportTicket = "support.ticket";
 
+    /// <summary>An order from a table's QR code, made by Head Office. Payload: <see cref="Orders.TableOrderPlacedV1"/>.</summary>
+    public const string TableOrder = "table.order";
+
     /// <summary>
     /// Events Head Office passes on to the owner's other registers (GET /api/v1/sync/shared), so customers,
     /// accounts, gift cards, website orders and transfers are the same at every store, and products, stock
