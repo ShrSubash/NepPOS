@@ -98,6 +98,7 @@ app.MapAdminEndpoints();
 app.MapPortalEndpoints();
 app.MapRegisterEndpoints();
 NepPOS.HeadOffice.Api.Support.SupportTickets.MapSupportEndpoints(app);
+NepPOS.HeadOffice.Api.QrOrdering.QrOrderingEndpoints.MapQrOrderingEndpoints(app);
 app.MapWebsiteEndpoints();
 
 app.Run();

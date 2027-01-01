@@ -926,6 +926,7 @@
         HeldCount = (await HeldSales.ListAsync()).Count;
         await LoadClockAsync();
         _ = WatchWebOrdersAsync(_stop.Token);
+        _ = WatchQrOrdersAsync(_stop.Token);
     }
 
     // ---- the menu under the signed-in name ----
@@ -1021,6 +1022,126 @@
         catch (Exception)
         {
             // The count is a convenience; never let it break the register.
+        }
+    }
+
+    // ---- QR table orders (Hospitality; only on the till set to receive them) ----
+
+    private readonly HashSet<Guid> _qrTaking = new();
+    private DateTime _qrPublishedUtc = DateTime.MinValue;
+
+    /// <summary>Every 8 seconds: QR orders that arrived are printed and added to their tables; the menu is re-published every 30 minutes.</summary>
+    private async Task WatchQrOrdersAsync(CancellationToken stop)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
+            while (await timer.WaitForNextTickAsync(stop))
+            {
+                var h = Settings.Hospitality;
+                if (!IsHospitality || !h.QrEnabled || !h.QrReceiver)
+                    continue;
+                try
+                {
+                    if (DateTime.UtcNow - _qrPublishedUtc > TimeSpan.FromMinutes(30))
+                    {
+                        _qrPublishedUtc = DateTime.UtcNow;
+                        using var publishScope = Scopes.CreateScope();
+                        await publishScope.ServiceProvider.GetRequiredService<QrMenuPublisher>().PublishAsync(stop);
+                    }
+                    IReadOnlyList<QrTableOrder> waiting;
+                    using (var scope = Scopes.CreateScope())
+                        waiting = await scope.ServiceProvider.GetRequiredService<IQrOrderService>().WaitingAsync(stop);
+                    foreach (var order in waiting)
+                        await InvokeAsync(() => TakeQrOrderAsync(order));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // A QR problem never stops the register; it tries again on the next tick.
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Prints the QR order's docket ("TABLE 5 · QR ORDER") and adds it to the table: on the screen if that table is
+    /// there, else to its open order (or a new one). The table is paid at the counter like any other.
+    /// </summary>
+    private async Task TakeQrOrderAsync(QrTableOrder order)
+    {
+        var onScreen = string.Equals(CurrentTable, order.Table, StringComparison.OrdinalIgnoreCase);
+        if ((onScreen && Paying) || !_qrTaking.Add(order.Id))
+            return;   // that table is being paid: after the payment
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var services = scope.ServiceProvider;
+            var products = (await services.GetRequiredService<IProductCatalogService>().GetAllActiveAsync())
+                .GroupBy(p => p.SyncId).ToDictionary(g => g.Key, g => g.First());
+            var lines = QrMenuBuilder.ReadLines(order.LinesJson).Select((l, i) =>
+            {
+                products.TryGetValue(l.ProductId, out var p);
+                return new CartLine
+                {
+                    Key = $"QR:{order.Id:N}:{i}", Sku = p is null ? "QR" : SkuFor(p.Plu, p.Barcode, $"P{p.Id}"), Name = l.Name,
+                    UnitPrice = l.UnitPrice, PackUnits = 1, Quantity = l.Quantity,
+                    GstRate = p?.IsGstFree == true ? 0m : GstRate, Category = p?.Category, ProductId = p?.Id
+                };
+            }).ToList();
+            if (lines.Count == 0)
+            {
+                await services.GetRequiredService<IQrOrderService>().MarkHandledAsync(order.Id);
+                return;
+            }
+
+            // The docket first: the kitchen starts straight away.
+            var label = HospitalityRules.TableLabel(order.Table);
+            var printedAll = true;
+            foreach (var group in lines.GroupBy(l => HospitalityRules.StationFor(l.Category, Settings.Hospitality)).Where(g => g.Key != DocketStation.None))
+            {
+                var docket = HospitalityRules.BuildDocket(group.Key, label, order.CustomerName,
+                    group.Select(l => new DocketItem(l.Quantity, l.Name, l.Category)).ToList(), order.PlacedUtc.ToLocalTime(), null,
+                    Settings.Printer.LineWidth, banner: "QR order", note: order.Note);
+                var result = await Hardware.PrintDocketAsync(HospitalityRules.PrinterFor(group.Key, Settings.Hospitality), docket);
+                if (result.Succeeded)
+                    foreach (var sentLine in group) sentLine.Sent = sentLine.Quantity;
+                else
+                {
+                    printedAll = false;
+                    ShowDocketProblem($"QR order for {label}: docket didn't print ({result.Message}). Open the table and tap 🔔 Send to kitchen.");
+                }
+            }
+
+            // Then onto the table.
+            var held = services.GetRequiredService<IHeldSaleService>();
+            if (onScreen)
+            {
+                CartLines.AddRange(lines);
+            }
+            else
+            {
+                var open = (await held.ListAsync()).FirstOrDefault(x => string.Equals(HospitalityRules.TableOf(x.Label), order.Table, StringComparison.OrdinalIgnoreCase));
+                var cart = new HeldCart(new List<CartLine>(), null, 0, null, false, false);
+                if (open is not null && await held.RecallAsync(open.Id) is { } recalled)
+                    cart = JsonSerializer.Deserialize<HeldCart>(recalled.CartJson)!;
+                cart.Lines.AddRange(lines);
+                await held.HoldAsync(label, cart.Lines.Sum(l => l.Total), cart.Lines.Sum(l => l.Quantity), JsonSerializer.Serialize(cart), "QR order");
+                HeldCount = (await held.ListAsync()).Count;
+            }
+            TableStatus.Clear(order.Table);
+            await services.GetRequiredService<IQrOrderService>().MarkHandledAsync(order.Id);
+            await services.GetRequiredService<IJournal>().WriteAsync(JournalEventType.SaleHeld,
+                $"QR order for {label}: {lines.Sum(l => l.Quantity)} item(s), {order.Total:C}{(printedAll ? "" : " (docket not printed)")}", amount: order.Total);
+            if (printedAll)
+                ScanNote = $"🔔 QR order: {label} · {lines.Sum(l => l.Quantity)} item(s) · {order.Total:C}. Sent to the kitchen and added to the table.";
+            StateHasChanged();
+        }
+        finally
+        {
+            _qrTaking.Remove(order.Id);
         }
     }
 

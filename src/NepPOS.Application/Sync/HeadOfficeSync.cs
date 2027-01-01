@@ -70,6 +70,11 @@ public interface IHeadOfficeClient
     Task<FoundSaleResponse?> FindSaleAsync(HeadOfficeConnection connection, string registerPart, long invoiceNumber,
         CancellationToken cancellationToken = default) => Task.FromResult<FoundSaleResponse?>(null);
 
+    /// <summary>Publishes this store's QR menu (POST /api/v1/sync/menu); the answer has the store's QR address.</summary>
+    Task<NepPOS.Contracts.Orders.QrMenuPublished> PublishMenuAsync(HeadOfficeConnection connection, NepPOS.Contracts.Orders.QrMenuV1 menu,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This Head Office client can't publish a QR menu.");
+
     /// <summary>This store's support tickets and their answers, newest first (GET /api/v1/sync/support).</summary>
     Task<IReadOnlyList<NepPOS.Contracts.Support.SupportTicketRow>> GetSupportTicketsAsync(HeadOfficeConnection connection,
         CancellationToken cancellationToken = default) =>

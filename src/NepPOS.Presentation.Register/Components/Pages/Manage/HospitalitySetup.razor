@@ -8,6 +8,7 @@
 @inject IPrinterDirectory Printers
 @inject ILocalHardwareService Hardware
 @inject IJournal Journal
+@inject NepPOS.Presentation.Register.Services.QrMenuPublisher QrPublisher
 
 @* Hospitality edition: kitchen and bar dockets, tables, order numbers and tips. *@
 <div class="settings-shell">
@@ -63,6 +64,30 @@
         </section>
 
         <section class="card">
+            <h2>QR table ordering <span class="hint">customers order on their phone, pay at the counter</span></h2>
+            <label class="check"><input type="checkbox" @bind="Form.QrEnabled" /> Customers can order by scanning the QR code on their table</label>
+            @if (Form.QrEnabled)
+            {
+                <label class="check"><input type="checkbox" @bind="Form.QrReceiver" /> This till prints QR orders and adds them to the tables (tick it on one till only)</label>
+                <label>Departments on the QR menu (one per line; empty = every department; 18+ items are never shown)
+                    <textarea rows="3" @bind="Form.QrDepartments" placeholder="Coffee&#10;Breakfast&#10;Cakes"></textarea></label>
+                @if (Published is { } url)
+                {
+                    <span class="field-note ok">The menu is online@(PublishedUtc is { } at ? $" (updated {at.ToLocalTime():d MMM h:mm tt})" : ""). Prices and products update by themselves every 30 minutes, or tap Save.</span>
+                    <div class="test-row">
+                        <button class="chip" disabled="@Busy" @onclick="PrintQrCodesAsync">🖨 Print table QR codes</button>
+                        <button class="chip" disabled="@Busy" @onclick="PrintOneQrAsync">🖨 Print one for @FirstTable</button>
+                    </div>
+                    <span class="field-note">Test it with your phone: @NepPOS.Application.Hospitality.QrMenuBuilder.TableUrl(url, FirstTable)</span>
+                }
+                else
+                {
+                    <span class="field-note">Tap Save to put the menu online, then print the QR codes for your tables.</span>
+                }
+            }
+        </section>
+
+        <section class="card">
             <h2>Counter</h2>
             <label class="check"><input type="checkbox" @bind="Form.OrderNumbers" /> Order numbers (1–100) on the receipt, the docket and the customer display</label>
             <label class="check"><input type="checkbox" @bind="Form.Tips" /> ＋ Tip button on the sale screen (tips are GST-free, in their own "Tips" department)</label>
@@ -80,12 +105,16 @@
         public string Tables { get; set; } = "";
         public bool OrderNumbers { get; set; } = true;
         public bool Tips { get; set; } = true;
+        public bool QrEnabled { get; set; }
+        public bool QrReceiver { get; set; }
+        public string QrDepartments { get; set; } = "";
 
-        public HospitalitySettings ToSettings() => new()
+        public HospitalitySettings ToSettings(HospitalitySettings current) => current with
         {
             KitchenPrinter = KitchenPrinter.Trim(), KitchenDepartments = KitchenDepartments.Trim(),
             BarPrinter = BarPrinter.Trim(), BarDepartments = BarDepartments.Trim(),
-            Tables = string.Join("\n", HospitalityRules.Lines(Tables)), OrderNumbers = OrderNumbers, Tips = Tips
+            Tables = string.Join("\n", HospitalityRules.Lines(Tables)), OrderNumbers = OrderNumbers, Tips = Tips,
+            QrEnabled = QrEnabled, QrReceiver = QrEnabled && QrReceiver, QrDepartments = string.Join("\n", HospitalityRules.Lines(QrDepartments))
         };
     }
 
@@ -100,17 +129,24 @@
         Form = new HospitalityForm
         {
             KitchenPrinter = h.KitchenPrinter, KitchenDepartments = h.KitchenDepartments, BarPrinter = h.BarPrinter,
-            BarDepartments = h.BarDepartments, Tables = h.Tables, OrderNumbers = h.OrderNumbers, Tips = h.Tips
+            BarDepartments = h.BarDepartments, Tables = h.Tables, OrderNumbers = h.OrderNumbers, Tips = h.Tips,
+            QrEnabled = h.QrEnabled, QrReceiver = h.QrReceiver, QrDepartments = h.QrDepartments
         };
+        (Published, PublishedUtc) = (h.QrEnabled && h.QrOrderUrl.Length > 0 ? h.QrOrderUrl : null, h.QrPublishedUtc);
         try { Installed = Printers.GetInstalledPrinters().ToList(); }
         catch (Exception) { Installed = new(); }
         foreach (var name in new[] { h.KitchenPrinter, h.BarPrinter }.Where(n => n.Length > 0 && !Installed.Contains(n)))
             Installed.Add(name);
     }
 
+    private string? Published;
+    private DateTime? PublishedUtc;
+    private bool Busy;
+    private string FirstTable => HospitalityRules.TableNames(Form.ToSettings(new HospitalitySettings())).FirstOrDefault() ?? "1";
+
     private async Task SaveAsync()
     {
-        var settings = Form.ToSettings();
+        var settings = Form.ToSettings(SettingsStore.Load().Hospitality);
         if (HospitalityRules.TableNames(settings).Count == 0)
         {
             (Message, IsError) = ("Add at least one table (or leave the default 1 to 12).", true);
@@ -123,6 +159,15 @@
             await Journal.WriteAsync(JournalEventType.SettingsChanged,
                 $"Hospitality saved: kitchen {(settings.KitchenPrinter.Length > 0 ? settings.KitchenPrinter : "none")}, bar {(settings.BarPrinter.Length > 0 ? settings.BarPrinter : "none")}, {HospitalityRules.TableNames(settings).Count} tables");
             (Message, IsError) = ("Saved.", false);
+            if (settings.QrEnabled)
+            {
+                Busy = true;
+                var problem = await QrPublisher.PublishAsync();
+                Busy = false;
+                var h = SettingsStore.Load().Hospitality;
+                (Published, PublishedUtc) = (h.QrOrderUrl.Length > 0 ? h.QrOrderUrl : null, h.QrPublishedUtc);
+                (Message, IsError) = problem is null ? ("Saved, and the QR menu is online.", false) : ($"Saved, but {problem}", true);
+            }
         }
         catch (Exception)
         {
@@ -130,9 +175,38 @@
         }
     }
 
+    private Task PrintOneQrAsync() => PrintQrAsync(new[] { FirstTable });
+
+    private Task PrintQrCodesAsync() => PrintQrAsync(HospitalityRules.TableNames(Form.ToSettings(new HospitalitySettings())));
+
+    /// <summary>One QR card per table on the receipt printer: stand it on the table, or stick it down.</summary>
+    private async Task PrintQrAsync(IEnumerable<string> tables)
+    {
+        if (Published is not { } url) return;
+        Busy = true;
+        try
+        {
+            var settings = SettingsStore.Load();
+            var store = string.IsNullOrWhiteSpace(settings.Store.BusinessName) ? "Welcome" : settings.Store.BusinessName;
+            var printed = 0;
+            foreach (var table in tables)
+            {
+                var result = await Hardware.PrintReceiptAsync(HospitalityRules.BuildTableQrCard(store, table, NepPOS.Application.Hospitality.QrMenuBuilder.TableUrl(url, table), settings.Printer.LineWidth));
+                if (!result.Succeeded)
+                {
+                    (Message, IsError) = ($"Stopped after {printed}: {result.Message}", true);
+                    return;
+                }
+                printed++;
+            }
+            (Message, IsError) = ($"Printed {printed} QR card(s).", false);
+        }
+        finally { Busy = false; }
+    }
+
     private async Task TestAsync(DocketStation station)
     {
-        var settings = Form.ToSettings();
+        var settings = Form.ToSettings(SettingsStore.Load().Hospitality);
         var docket = HospitalityRules.BuildDocket(station, "Test docket", null,
             new[] { new DocketItem(2, "Flat white (Soy, Large)", null), new DocketItem(1, "Big breakfast (No mushrooms)", null) },
             DateTime.Now, "NepPOS", SettingsStore.Load().Printer.LineWidth);

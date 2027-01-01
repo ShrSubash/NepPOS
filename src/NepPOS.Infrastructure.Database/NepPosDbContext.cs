@@ -33,6 +33,7 @@ public sealed class NepPosDbContext : DbContext
     public DbSet<LoyaltyMovement> LoyaltyMovements => Set<LoyaltyMovement>();
     public DbSet<ModifierGroup> ModifierGroups => Set<ModifierGroup>();
     public DbSet<Layby> Laybys => Set<Layby>();
+    public DbSet<QrTableOrder> QrTableOrders => Set<QrTableOrder>();
     public DbSet<LaybyPayment> LaybyPayments => Set<LaybyPayment>();
     public DbSet<SupplierAccountEntry> SupplierAccountEntries => Set<SupplierAccountEntry>();
     public DbSet<SyncCursor> SyncCursors => Set<SyncCursor>();
@@ -187,6 +188,17 @@ public sealed class NepPosDbContext : DbContext
             entity.Property(e => e.DueUtc).HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
             entity.HasOne<Customer>().WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(e => new { e.CustomerId, e.AtUtc });
+        });
+
+        modelBuilder.Entity<QrTableOrder>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Table).IsRequired().HasMaxLength(60);
+            entity.Property(e => e.CustomerName).HasMaxLength(60);
+            entity.Property(e => e.Note).HasMaxLength(200);
+            entity.HasIndex(e => e.HandledUtc);
+            entity.Property(e => e.PlacedUtc).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         });
 
         modelBuilder.Entity<Layby>(entity =>

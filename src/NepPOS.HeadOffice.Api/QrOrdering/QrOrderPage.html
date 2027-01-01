@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Order at your table</title>
+<style>
+  :root { --ink: #0b1f44; --muted: #6b6f8a; --line: #e3e6ef; --red: #dc143c; --red-dark: #a3122a; --bg: #f4f5f9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); padding-bottom: 96px; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--ink); color: #fff; padding: 14px 16px 10px; }
+  header h1 { margin: 0; font-size: 1.2rem; }
+  header p { margin: 2px 0 0; opacity: .85; font-size: .95rem; }
+  .tabs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 60px; z-index: 4; }
+  .tab { flex: none; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 14px; font-size: .95rem; color: var(--ink); }
+  .tab.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  main { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .dept { margin: 10px 0 0; font-size: 1.05rem; }
+  .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border-radius: 14px; padding: 14px; border: 1px solid var(--line); text-align: left; width: 100%; font: inherit; color: inherit; }
+  .item b { display: block; font-size: 1.05rem; }
+  .item span { color: var(--muted); }
+  .plus { flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--red); color: #fff; font-size: 1.4rem; line-height: 38px; text-align: center; }
+  .bar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 6; }
+  .btn { width: 100%; min-height: 54px; border: 0; border-radius: 14px; font-size: 1.05rem; font-weight: 700; background: var(--red); color: #fff; }
+  .btn.light { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn:disabled { opacity: .5; }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0, 26, 69, .55); z-index: 10; display: flex; align-items: flex-end; }
+  .sheet { background: var(--bg); width: 100%; max-height: 90vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+  .sheet h2 { margin: 0; font-size: 1.25rem; }
+  .group h3 { margin: 6px 0; font-size: 1rem; }
+  .group small { color: var(--muted); font-weight: 400; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .opt { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 12px; text-align: left; font: inherit; color: inherit; min-height: 56px; }
+  .opt.on { border-color: var(--red); background: #fff1f3; color: var(--red-dark); font-weight: 700; }
+  .qty { display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 1.2rem; }
+  .qty button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 1.3rem; }
+  .row { display: flex; gap: 10px; }
+  .line { display: flex; justify-content: space-between; gap: 10px; background: #fff; border-radius: 12px; padding: 12px; border: 1px solid var(--line); }
+  .line .x { border: 0; background: none; color: var(--red-dark); font-size: .95rem; }
+  input, textarea { width: 100%; font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .msg { background: #fff; border-radius: 14px; padding: 16px; border: 1px solid var(--line); }
+  .msg.error { border-color: #f4b4b4; background: #fdecec; color: #8a1c1c; }
+  .done { text-align: center; padding: 30px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .done .big { font-size: 3rem; }
+  .muted { color: var(--muted); font-size: .92rem; }
+</style>
+</head>
+<body>
+<header><h1 id="store">Loading the menu…</h1><p id="table"></p></header>
+<nav class="tabs" id="tabs"></nav>
+<main id="main"></main>
+<div class="bar" id="bar" hidden><button class="btn" id="view"></button></div>
+<div class="sheet-bg" id="sheetBg" hidden><div class="sheet" id="sheet"></div></div>
+
+<script>
+(() => {
+  // Everything from the menu or the person is shown with textContent, never as HTML.
+  const parts = location.pathname.split('/').filter(Boolean);   // order / token / table…
+  const token = decodeURIComponent(parts[1] || '');
+  const table = decodeURIComponent(parts.slice(2).join('/') || '');
+  const api = `/api/v1/qr/${encodeURIComponent(token)}`;
+  const storeKey = `neppos-qr-${token}-${table}`;
+  const money = n => '$' + (Math.round(n * 100) / 100).toFixed(2);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const $ = id => document.getElementById(id);
+
+  let menu = null, basket = [], dept = null;
+
+  // What this phone has ordered at this table (kept for 4 hours), so "ordered so far" shows after each order.
+  const history = () => {
+    try {
+      const h = JSON.parse(localStorage.getItem(storeKey) || '[]');
+      return h.filter(o => Date.now() - o.at < 4 * 3600 * 1000);
+    } catch { return []; }
+  };
+  const remember = o => { try { localStorage.setItem(storeKey, JSON.stringify([...history(), o])); } catch { } };
+
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
+    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+
+  async function load() {
+    try {
+      const r = await fetch(`${api}/menu`, { cache: 'no-store' });
+      if (!r.ok) throw new Error();
+      menu = await r.json();
+    } catch {
+      $('store').textContent = 'Ordering isn\u2019t available right now';
+      $('main').replaceChildren(el('div', 'msg error', 'Please order at the counter. Sorry about that!'));
+      return;
+    }
+    const match = (menu.tables || []).find(t => t.toLowerCase() === table.toLowerCase());
+    $('store').textContent = menu.storeName || 'Menu';
+    if (!match) {
+      $('table').textContent = '';
+      $('main').replaceChildren(el('div', 'msg error', 'This QR code doesn\u2019t match a table. Please scan the code on your table again, or order at the counter.'));
+      return;
+    }
+    $('table').textContent = `Table ${match} \u00b7 order here, pay at the counter`;
+    dept = null;
+    renderTabs(); renderMenu(); renderBar();
+  }
+
+  function departments() {
+    const listed = menu.departments && menu.departments.length ? menu.departments : [...new Set(menu.items.map(i => i.department))];
+    return listed.filter(d => menu.items.some(i => i.department === d));
+  }
+
+  function renderTabs() {
+    const tabs = $('tabs');
+    tabs.replaceChildren();
+    const all = el('button', 'tab' + (dept === null ? ' on' : ''), 'All');
+    all.onclick = () => { dept = null; renderTabs(); renderMenu(); };
+    tabs.append(all);
+    for (const d of departments()) {
+      const b = el('button', 'tab' + (dept === d ? ' on' : ''), d);
+      b.onclick = () => { dept = d; renderTabs(); renderMenu(); };
+      tabs.append(b);
+    }
+  }
+
+  function renderMenu() {
+    const main = $('main');
+    main.replaceChildren();
+    const so = history().reduce((s, o) => s + o.total, 0);
+    if (so > 0)
+      main.append(el('div', 'msg', `Ordered so far from this phone: ${money(so)}. Pay at the counter when you\u2019re done.`));
+    for (const d of (dept ? [dept] : departments())) {
+      main.append(el('h2', 'dept', d));
+      for (const item of menu.items.filter(i => i.department === d)) {
+        const b = el('button', 'item');
+        const left = el('div');
+        left.append(el('b', '', item.name), el('span', '', money(item.price)));
+        b.append(left, el('div', 'plus', '+'));
+        b.onclick = () => openItem(item);
+        main.append(b);
+      }
+    }
+  }
+
+  function groupsFor(item) { return (item.groups || []).map(n => menu.groups.find(g => g.name === n)).filter(Boolean); }
+
+  function openItem(item) {
+    const chosen = new Map();   // group name → Set of option names
+    let qty = 1;
+    const sheet = $('sheet');
+    const draw = () => {
+      sheet.replaceChildren();
+      const extra = [...chosen.entries()].reduce((s, [g, set]) => s + [...set].reduce((t, o) => t + menu.groups.find(x => x.name === g).options.find(x => x.name === o).price, 0), 0);
+      sheet.append(el('h2', '', `${item.name} \u00b7 ${money((item.price + extra) * qty)}`));
+      for (const g of groupsFor(item)) {
+        const box = el('div', 'group');
+        const h = el('h3', '', g.name + ' ');
+        h.append(el('small', '', g.required ? 'choose one' : g.multiSelect ? 'any' : 'optional'));
+        const opts = el('div', 'opts');
+        for (const o of g.options) {
+          const set = chosen.get(g.name) || new Set();
+          const b = el('button', 'opt' + (set.has(o.name) ? ' on' : ''), o.price > 0 ? `${o.name}  +${money(o.price)}` : o.name);
+          b.onclick = () => {
+            const s = chosen.get(g.name) || new Set();
+            if (s.has(o.name)) s.delete(o.name); else { if (!g.multiSelect) s.clear(); s.add(o.name); }
+            chosen.set(g.name, s); draw();
+          };
+          opts.append(b);
+        }
+        box.append(h, opts);
+        sheet.append(box);
+      }
+      const q = el('div', 'qty');
+      const minus = el('button', '', '\u2212'); minus.onclick = () => { qty = Math.max(1, qty - 1); draw(); };
+      const plus = el('button', '', '+'); plus.onclick = () => { qty = Math.min(20, qty + 1); draw(); };
+      q.append(minus, el('b', '', String(qty)), plus);
+      sheet.append(q);
+      const missing = groupsFor(item).find(g => g.required && !(chosen.get(g.name) || new Set()).size);
+      const row = el('div', 'row');
+      const cancel = el('button', 'btn light', 'Cancel'); cancel.onclick = closeSheet;
+      const add = el('button', 'btn', missing ? `Choose a ${missing.name.toLowerCase()}` : 'Add to order');
+      add.disabled = !!missing;
+      add.onclick = () => {
+        const choices = [...chosen.entries()].flatMap(([g, set]) => [...set].map(o => ({ group: g, option: o })));
+        const names = choices.map(c => c.option);
+        basket.push({ itemId: item.id, quantity: qty, choices, label: names.length ? `${item.name} (${names.join(', ')})` : item.name, each: item.price + extra });
+        closeSheet(); renderBar();
+      };
+      row.append(cancel, add);
+      sheet.append(row);
+    };
+    draw();
+    $('sheetBg').hidden = false;
+  }
+
+  function closeSheet() { $('sheetBg').hidden = true; }
+  $('sheetBg').onclick = e => { if (e.target.id === 'sheetBg') closeSheet(); };
+
+  function total() { return basket.reduce((s, l) => s + l.each * l.quantity, 0); }
+
+  function renderBar() {
+    const count = basket.reduce((s, l) => s + l.quantity, 0);
+    $('bar').hidden = count === 0;
+    $('view').textContent = `View order (${count}) \u00b7 ${money(total())}`;
+    $('view').onclick = openBasket;
+  }
+
+  function openBasket(problem) {
+    const sheet = $('sheet');
+    sheet.replaceChildren(el('h2', '', 'Your order'));
+    if (typeof problem === 'string') sheet.append(el('div', 'msg error', problem));
+    basket.forEach((l, i) => {
+      const line = el('div', 'line');
+      const left = el('div');
+      left.append(el('b', '', `${l.quantity} \u00d7 ${l.label}`), el('div', 'muted', money(l.each * l.quantity)));
+      const x = el('button', 'x', 'Remove');
+      x.onclick = () => { basket.splice(i, 1); renderBar(); basket.length ? openBasket() : closeSheet(); };
+      line.append(left, x);
+      sheet.append(line);
+    });
+    const name = el('input'); name.placeholder = 'Your name (optional)'; name.maxLength = 60; name.value = localStorage.getItem('neppos-qr-name') || '';
+    const note = el('textarea'); note.placeholder = 'Anything the kitchen should know? (optional)'; note.maxLength = 200; note.rows = 2;
+    const send = el('button', 'btn', `Send order \u00b7 ${money(total())}`);
+    send.onclick = async () => {
+      send.disabled = true; send.textContent = 'Sending\u2026';
+      try { localStorage.setItem('neppos-qr-name', name.value.trim()); } catch { }
+      const order = { orderId: basket.orderId || (basket.orderId = uuid()), table, name: name.value.trim() || null, note: note.value.trim() || null,
+        lines: basket.map(l => ({ itemId: l.itemId, quantity: l.quantity, choices: l.choices })) };
+      try {
+        const r = await fetch(`${api}/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(order) });
+        if (!r.ok) {
+          let text = 'The order didn\u2019t go through. Please try again, or order at the counter.';
+          try { const p = await r.json(); if (p.detail) text = p.detail; } catch { }
+          openBasket(text);
+          return;
+        }
+        const res = await r.json();
+        remember({ at: Date.now(), total: res.total });
+        basket = []; renderBar(); showDone(res.total);
+      } catch {
+        openBasket('No connection. Check your internet and tap Send again: it won\u2019t be sent twice.');
+      }
+    };
+    const back = el('button', 'btn light', 'Add more'); back.onclick = closeSheet;
+    sheet.append(name, note, send, back, el('div', 'muted', 'You pay at the counter when you\u2019re done.'));
+    $('sheetBg').hidden = false;
+  }
+
+  function showDone(amount) {
+    const sheet = $('sheet');
+    const box = el('div', 'done');
+    const so = history().reduce((s, o) => s + o.total, 0);
+    box.append(el('div', 'big', '\u2705'), el('h2', '', 'Order sent to the kitchen!'),
+      el('p', '', `This order: ${money(amount)}. Ordered so far: ${money(so)}.`),
+      el('p', 'muted', 'Want something else? Order again any time. Pay at the counter when you\u2019re done.'));
+    const more = el('button', 'btn', 'Order more'); more.onclick = () => { closeSheet(); renderMenu(); };
+    box.append(more);
+    sheet.replaceChildren(box);
+    $('sheetBg').hidden = false;
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

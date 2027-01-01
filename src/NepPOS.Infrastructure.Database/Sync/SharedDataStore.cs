@@ -70,6 +70,7 @@ public sealed class SharedDataStore : ISharedDataStore
                     SyncEventTypes.GiftCardMoved => await ApplyGiftCardAsync(e.EventId, Read<GiftCardMovedV1>(e), where, cancellationToken) ? 1 : 0,
                     SyncEventTypes.PointsMoved => await ApplyPointsAsync(e.EventId, Read<PointsMovedV1>(e), where, cancellationToken) ? 1 : 0,
                     SyncEventTypes.OrderPlaced => await ApplyOrderPlacedAsync(Read<WebOrderPlacedV1>(e), cancellationToken) ? 1 : 0,
+                    SyncEventTypes.TableOrder => await ApplyTableOrderAsync(Read<TableOrderPlacedV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.OrderStatus => await ApplyOrderStatusAsync(Read<WebOrderStatusV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.TransferSent => await ApplyTransferSentAsync(Read<TransferSentV1>(e), cancellationToken) ? 1 : 0,
                     SyncEventTypes.TransferReceived => await ApplyTransferReceivedAsync(Read<TransferReceivedV1>(e), cancellationToken) ? 1 : 0,
@@ -552,6 +553,26 @@ public sealed class SharedDataStore : ISharedDataStore
         _terminal is not null && string.Equals(storeCode?.Trim(), _terminal.StoreId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A website order for this store arrives once; for another store it's ignored.</summary>
+    /// <summary>An order from a table's QR code at this store: kept until the QR till prints it and adds it to the table.</summary>
+    private async Task<bool> ApplyTableOrderAsync(TableOrderPlacedV1 o, CancellationToken cancellationToken)
+    {
+        if (!IsThisStore(o.StoreCode) || o.OrderId == Guid.Empty || o.Lines is not { Count: > 0 } || string.IsNullOrWhiteSpace(o.Table))
+            return false;
+        if (_db.QrTableOrders.Local.Any(q => q.Id == o.OrderId) || await _db.QrTableOrders.AnyAsync(q => q.Id == o.OrderId, cancellationToken))
+            return false;
+        _db.QrTableOrders.Add(new QrTableOrder
+        {
+            Id = o.OrderId,
+            Table = Cut(o.Table, 60)!,
+            CustomerName = Cut(o.CustomerName, 60),
+            Note = Cut(o.Note, 200),
+            LinesJson = NepPOS.Application.Hospitality.QrMenuBuilder.WriteLines(o.Lines),
+            Total = o.Total,
+            PlacedUtc = DateTime.SpecifyKind(o.PlacedUtc, DateTimeKind.Utc)
+        });
+        return true;
+    }
+
     private async Task<bool> ApplyOrderPlacedAsync(WebOrderPlacedV1 o, CancellationToken cancellationToken)
     {
         if (!IsThisStore(o.StoreCode) || o.OrderId == Guid.Empty || o.Lines is not { Count: > 0 })

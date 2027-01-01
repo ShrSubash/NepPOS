@@ -834,6 +834,39 @@ namespace NepPOS.HeadOffice.Api.Data.Migrations
                     b.ToTable("WebsiteKeys");
                 });
 
+            modelBuilder.Entity("NepPOS.HeadOffice.Api.QrOrdering.StoreMenu", b =>
+                {
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MenuJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("StoreId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("StoreMenus");
+                });
+
             modelBuilder.Entity("NepPOS.HeadOffice.Api.Support.SupportReply", b =>
                 {
                     b.Property<Guid>("Id")
