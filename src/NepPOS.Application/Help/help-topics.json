@@ -472,7 +472,8 @@
     "steps": [
       "Tap **🍽 Tables** and tap a free table.",
       "Add the items, then tap **🔔 Send to kitchen**: the docket prints and the order stays on the screen.",
-      "Paying now? Tap **Charge**. Paying later? Tap **🍽 Tables → 💾 Keep open**: the table turns red.",
+      "Paying now? Tap **Charge**. Paying later? Tap **💾 Keep open**: the table turns red and the screen is free.",
+      "Rang items up before choosing the table? Tap **🍽 Tables** and the red table: they're added to its order.",
       "To add more or pay, tap the red table in 🍽 Tables. Close only looks; it never puts an order on hold.",
       "After paying, the table shows amber (paid, still seated). Tap **✓ Clear** when they leave: it's free (white) again."
     ] },
